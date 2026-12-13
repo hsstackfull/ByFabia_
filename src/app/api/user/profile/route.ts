@@ -131,7 +131,6 @@ export async function PUT(req: NextRequest) {
       profile: updated,
     });
 
-    // Atualiza o cookie de sessão para refletir o novo nome imediatamente no header
     const cookieStore = cookies();
     const existingRaw = cookieStore.get('byfabia_session')?.value;
     if (existingRaw) {
