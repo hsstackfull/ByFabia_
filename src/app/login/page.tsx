@@ -3,23 +3,22 @@
 import React, { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { Mail, KeyRound, ArrowLeft, ShieldCheck } from "lucide-react";
+import { X } from "lucide-react";
 
 export default function LoginPage() {
   const router = useRouter();
+  const [showEmailModal, setShowEmailModal] = useState(false);
+  const [step, setStep] = useState<"email" | "code">("email");
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
-  const [step, setStep] = useState<"email" | "code">("email");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-  const [info, setInfo] = useState("");
   const [devCode, setDevCode] = useState("");
 
   async function handleSendCode(e: React.FormEvent) {
     e.preventDefault();
     setLoading(true);
     setError("");
-    setInfo("");
     setDevCode("");
 
     try {
@@ -30,14 +29,13 @@ export default function LoginPage() {
       });
       const data = await res.json();
       if (!res.ok) {
-        setError(data.error || "Não foi possível enviar o código.");
+        setError(data.error || "Erro ao enviar código.");
       } else {
         setStep("code");
-        setInfo(data.message || "Código enviado.");
         if (data.devCode) setDevCode(data.devCode);
       }
     } catch {
-      setError("Erro de rede ao solicitar código.");
+      setError("Erro de conexão.");
     } finally {
       setLoading(false);
     }
@@ -69,82 +67,111 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center bg-sand-50 px-4">
-      <div className="w-full max-w-md rounded-2xl border border-sand-200 bg-white p-8 shadow-sm">
+    <div className="relative flex min-h-screen flex-col justify-between bg-[#1F1D1A] text-white">
+      <img
+        src="/images/login-editorial.jpg"
+        alt="BYFABIA Editorial"
+        className="absolute inset-0 h-full w-full object-cover object-top"
+      />
+      <div className="absolute inset-0 bg-gradient-to-b from-black/45 via-black/15 to-black/65" />
+
+      {/* Topo com Logo BYFABIA */}
+      <header className="relative z-10 flex items-center justify-between px-6 pt-8">
+        <Link href="/" className="text-[11px] tracking-[0.2em] text-white/80 uppercase hover:text-white">
+          LOJA
+        </Link>
         <Link
           href="/"
-          className="inline-flex items-center gap-1.5 text-xs text-sand-800 hover:text-terracotta-600"
+          className="font-serif text-2xl tracking-[0.3em] text-white uppercase sm:text-3xl"
         >
-          <ArrowLeft className="h-3.5 w-3.5" />
-          Voltar para a vitrine
+          BYFABIA
         </Link>
+        <span className="w-10" />
+      </header>
 
-        <div className="mt-6 text-center">
-          <span className="font-serif text-2xl tracking-[0.22em] text-sand-900 uppercase">
-            ByFabia
-          </span>
-          <h1 className="mt-3 font-serif text-xl text-sand-900">
-            {step === "email" ? "Acesso Seguro" : "Confirme seu Código"}
-          </h1>
-          <p className="mt-1 text-xs text-sand-800">
-            {step === "email"
-              ? "Enviaremos um código de 6 dígitos sem necessidade de senha."
-              : `Digite o código enviado para ${email}`}
-          </p>
-        </div>
+      {/* Botões Inferiores */}
+      <div className="relative z-10 mx-auto flex w-full max-w-md flex-col gap-3 px-6 pb-10">
+        <button
+          type="button"
+          onClick={() => setShowEmailModal(true)}
+          className="w-full bg-white py-3.5 text-xs font-medium tracking-[0.2em] text-[#141413] uppercase transition hover:bg-white/90"
+        >
+          CONTINUAR COM GOOGLE
+        </button>
 
-        {error && (
-          <div className="mt-4 rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-700">
-            {error}
-          </div>
-        )}
+        <button
+          type="button"
+          onClick={() => setShowEmailModal(true)}
+          className="w-full border border-white/75 bg-black/25 py-3.5 text-xs font-medium tracking-[0.2em] text-white uppercase backdrop-blur-[2px] transition hover:bg-white/10"
+        >
+          CONTINUAR COM APPLE
+        </button>
 
-        {info && (
-          <div className="mt-4 rounded-lg border border-sand-300 bg-sand-100 p-3 text-xs text-sand-900">
-            {info}
-            {devCode && (
-              <p className="mt-1 font-mono text-sm font-bold text-terracotta-600">
-                Código de teste: {devCode}
+        <button
+          type="button"
+          onClick={() => setShowEmailModal(true)}
+          className="w-full border border-white/75 bg-black/25 py-3.5 text-xs font-medium tracking-[0.2em] text-white uppercase backdrop-blur-[2px] transition hover:bg-white/10"
+        >
+          CONTINUAR COM E-MAIL
+        </button>
+      </div>
+
+      {/* Modal 2FA por E-mail */}
+      {showEmailModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
+          <div className="relative w-full max-w-sm bg-white p-7 text-[#141413]">
+            <button
+              onClick={() => {
+                setShowEmailModal(false);
+                setStep("email");
+                setError("");
+              }}
+              className="absolute top-4 right-4 text-[#141413]"
+            >
+              <X className="h-4 w-4" />
+            </button>
+
+            <h2 className="font-serif text-lg tracking-[0.14em] uppercase">
+              {step === "email" ? "ACESSO POR E-MAIL" : "CONFIRMAR CÓDIGO"}
+            </h2>
+            <p className="mt-1 text-xs text-[#6E6A63]">
+              {step === "email"
+                ? "Digite seu e-mail para receber um código de 6 dígitos."
+                : `Código enviado para ${email}`}
+            </p>
+
+            {error && (
+              <p className="mt-3 border border-red-300 bg-red-50 p-2.5 text-xs text-red-700">
+                {error}
               </p>
             )}
-          </div>
-        )}
 
-        {step === "email" ? (
-          <form onSubmit={handleSendCode} className="mt-6 space-y-4">
-            <div>
-              <label className="block text-xs font-semibold tracking-wider text-sand-900 uppercase">
-                Seu E-mail
-              </label>
-              <div className="relative mt-1.5">
-                <Mail className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-sand-800" />
+            {devCode && (
+              <p className="mt-3 border border-[#E5E2DC] bg-[#F4F2EE] p-2.5 font-mono text-xs font-semibold">
+                Código: {devCode}
+              </p>
+            )}
+
+            {step === "email" ? (
+              <form onSubmit={handleSendCode} className="mt-5 space-y-4">
                 <input
                   type="email"
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="voce@exemplo.com"
-                  className="w-full rounded-xl border border-sand-300 py-2.5 pr-4 pl-10 text-sm focus:border-terracotta-500 focus:outline-none"
+                  placeholder="seu@email.com"
+                  className="w-full border border-[#E5E2DC] px-3.5 py-2.5 text-xs focus:border-[#141413] focus:outline-none"
                 />
-              </div>
-            </div>
-
-            <button
-              type="submit"
-              disabled={loading}
-              className="w-full rounded-full bg-sand-900 py-3 text-xs font-semibold tracking-widest text-white uppercase transition hover:bg-terracotta-500 disabled:opacity-60"
-            >
-              {loading ? "Enviando..." : "Receber Código de Acesso"}
-            </button>
-          </form>
-        ) : (
-          <form onSubmit={handleVerifyCode} className="mt-6 space-y-4">
-            <div>
-              <label className="block text-xs font-semibold tracking-wider text-sand-900 uppercase">
-                Código de 6 Dígitos
-              </label>
-              <div className="relative mt-1.5">
-                <KeyRound className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-sand-800" />
+                <button
+                  type="submit"
+                  disabled={loading}
+                  className="w-full bg-[#141413] py-3 text-xs tracking-[0.2em] text-white uppercase"
+                >
+                  {loading ? "ENVIANDO..." : "ENVIAR CÓDIGO"}
+                </button>
+              </form>
+            ) : (
+              <form onSubmit={handleVerifyCode} className="mt-5 space-y-4">
                 <input
                   type="text"
                   required
@@ -152,34 +179,20 @@ export default function LoginPage() {
                   value={code}
                   onChange={(e) => setCode(e.target.value)}
                   placeholder="000000"
-                  className="w-full rounded-xl border border-sand-300 py-2.5 pr-4 pl-10 text-center font-mono text-lg tracking-[0.4em] focus:border-terracotta-500 focus:outline-none"
+                  className="w-full border border-[#E5E2DC] px-3.5 py-2.5 text-center font-mono text-sm tracking-[0.35em] focus:border-[#141413] focus:outline-none"
                 />
-              </div>
-            </div>
-
-            <button
-              type="submit"
-              disabled={loading}
-              className="w-full rounded-full bg-terracotta-500 py-3 text-xs font-semibold tracking-widest text-white uppercase transition hover:bg-terracotta-600 disabled:opacity-60"
-            >
-              {loading ? "Validando..." : "Entrar na Conta"}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setStep("email")}
-              className="w-full text-center text-xs text-sand-800 hover:underline"
-            >
-              Alterar e-mail
-            </button>
-          </form>
-        )}
-
-        <div className="mt-6 flex items-center justify-center gap-1.5 border-t border-sand-100 pt-4 text-[11px] text-sand-800">
-          <ShieldCheck className="h-3.5 w-3.5 text-terracotta-500" />
-          Autenticação protegida por token criptografado
+                <button
+                  type="submit"
+                  disabled={loading}
+                  className="w-full bg-[#141413] py-3 text-xs tracking-[0.2em] text-white uppercase"
+                >
+                  {loading ? "VALIDANDO..." : "ENTRAR"}
+                </button>
+              </form>
+            )}
+          </div>
         </div>
-      </div>
+      )}
     </div>
   );
 }

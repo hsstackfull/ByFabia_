@@ -5,14 +5,12 @@ export interface IProduct extends Document {
   name: string;
   category: string;
   price: number;
-  originalPrice?: number;
   description: string;
   yarnDetails: string;
   productionDays: number;
   sizes: string[];
   colors: string[];
   image: string;
-  badge?: string;
   stock: number;
   featured: boolean;
   createdAt: Date;
@@ -23,18 +21,16 @@ const ProductSchema = new Schema<IProduct>(
   {
     sku: { type: String, required: true, unique: true, trim: true },
     name: { type: String, required: true, trim: true },
-    category: { type: String, required: true, default: "Vestidos" },
+    category: { type: String, required: true, default: "ATELIÊ" },
     price: { type: Number, required: true, min: 0 },
-    originalPrice: { type: Number },
     description: { type: String, required: true },
-    yarnDetails: { type: String, default: "100% Algodão Mercerizado" },
-    productionDays: { type: Number, default: 5 },
+    yarnDetails: { type: String, default: "Algodão Egípcio & Linho" },
+    productionDays: { type: Number, default: 8 },
     sizes: { type: [String], default: ["P", "M", "G"] },
-    colors: { type: [String], default: ["Off-White"] },
+    colors: { type: [String], default: ["Cru & Preto"] },
     image: { type: String, required: true },
-    badge: { type: String },
-    stock: { type: Number, default: 5, min: 0 },
-    featured: { type: Boolean, default: false },
+    stock: { type: Number, default: 4, min: 0 },
+    featured: { type: Boolean, default: true },
   },
   { timestamps: true }
 );

@@ -9,21 +9,13 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
-        sand: {
-          50: "#FAF8F5",
-          100: "#F3EFE8",
-          200: "#E6DFD3",
-          300: "#D5C8B4",
-          800: "#4A4036",
-          900: "#2C251E",
-        },
-        terracotta: {
-          500: "#B85D3B",
-          600: "#9E4B2D",
-          700: "#823B22",
-        },
-        sage: {
-          600: "#5C715E",
+        atelier: {
+          bg: "#F4F2EE",
+          paper: "#FFFFFF",
+          ink: "#141413",
+          muted: "#6E6A63",
+          line: "#E5E2DC",
+          accent: "#B85D3B",
         },
       },
       fontFamily: {
