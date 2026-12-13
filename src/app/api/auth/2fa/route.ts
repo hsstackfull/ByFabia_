@@ -12,7 +12,6 @@ const requestSchema = z.object({
   lgpdAccepted: z.boolean().optional(),
 });
 
-// Apoio em memória caso o MongoDB não esteja configurado
 const otpStore = new Map<string, { code: string; expires: number }>();
 
 function createMailTransport() {
@@ -112,7 +111,7 @@ export async function POST(req: Request) {
       }
 
       const generatedCode = Math.floor(100000 + Math.random() * 900000).toString();
-      const expiresAt = new Date(Date.now() + 10 * 60 * 1000); // 10 minutos
+      const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
 
       await persistOtp(normalizedEmail, generatedCode, expiresAt);
 
@@ -181,8 +180,3 @@ export async function POST(req: Request) {
     );
   }
 }
-```[cite: 5]
-
-### O que conferir no seu `src/models/User.ts`
-
-Para o `persistOtp` gravar no MongoDB sem descartar campos, certifique-se de que o `UserSchema` contém `twoFactorCode` (`String`), `twoFactorExpires` (`Date`), `lgpdAccepted` (`Boolean`) e `lgpdAcceptedAt` (`Date`). Se quiser, pode mandar o `src/models/User.ts` a seguir ou já passar para o próximo arquivo!
