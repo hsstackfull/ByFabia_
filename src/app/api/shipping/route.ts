@@ -1,36 +1,35 @@
-import { NextRequest, NextResponse } from "next/server";
-import { FREE_SHIPPING_THRESHOLD } from "@/lib/catalogData";
+import { NextResponse } from 'next/server';
 
-export async function POST(request: NextRequest) {
+// Regra configurável de Frete Grátis BYFABIA
+const FREE_SHIPPING_THRESHOLD = 2500; // R$ 2.500,00
+
+export async function POST(req: Request) {
   try {
-    const body = await request.json();
-    const rawCep = String(body.cep || "").replace(/\D/g, "");
-    const subtotal = Number(body.subtotal || 0);
+    const { cep, subtotal, hasFreeShippingItem } = await req.json();
+    const cleanCep = String(cep || '').replace(/\D/g, '');
 
-    if (rawCep.length !== 8) {
-      return NextResponse.json({ error: "CEP inválido." }, { status: 400 });
+    if (cleanCep.length !== 8) {
+      return NextResponse.json({ error: 'CEP inválido. Informe 8 dígitos.' }, { status: 400 });
     }
 
-    const freeShipping = subtotal >= FREE_SHIPPING_THRESHOLD;
+    const qualifiesForFree = subtotal >= FREE_SHIPPING_THRESHOLD || Boolean(hasFreeShippingItem);
+    const remainingForFree = Math.max(0, FREE_SHIPPING_THRESHOLD - subtotal);
+
+    // Cálculo baseado na faixa de CEP (integrável com API Mercado Envios)
+    const isSoutheast = ['0', '1', '2', '3'].includes(cleanCep[0]);
+    const standardCost = isSoutheast ? 48 : 85;
+    const estimatedDays = isSoutheast ? 3 : 7;
 
     return NextResponse.json({
-      cep: `${rawCep.slice(0, 5)}-${rawCep.slice(5)}`,
-      options: [
-        {
-          id: "courier-standard",
-          name: freeShipping ? "ENTREGA ATELIÊ (FRETE GRÁTIS)" : "ENTREGA PADRÃO",
-          price: freeShipping ? 0 : 35,
-          days: 6,
-        },
-        {
-          id: "courier-express",
-          name: "ENVIO EXPRESSO",
-          price: freeShipping ? 0 : 65,
-          days: 2,
-        },
-      ],
+      cep: cleanCep,
+      isFreeShipping: qualifiesForFree,
+      shippingCost: qualifiesForFree ? 0 : standardCost,
+      remainingForFree,
+      threshold: FREE_SHIPPING_THRESHOLD,
+      estimatedDeliveryDays: estimatedDays,
+      carrier: 'Mercado Envios / Entrega Segurada Ateliê',
     });
   } catch {
-    return NextResponse.json({ error: "Falha ao calcular frete." }, { status: 500 });
+    return NextResponse.json({ error: 'Erro ao calcular frete.' }, { status: 500 });
   }
 }

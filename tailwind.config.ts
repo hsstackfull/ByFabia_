@@ -9,22 +9,20 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
-        atelier: {
-          bg: "#F4F2EE",
-          paper: "#FFFFFF",
-          ink: "#141413",
-          muted: "#6E6A63",
-          line: "#E5E2DC",
-          accent: "#B85D3B",
+        prada: {
+          white: "#FFFFFF",
+          cream: "#F9F8F6",
+          black: "#111111",
+          graphite: "#767676",
+          border: "#E5E5E5",
         },
       },
       fontFamily: {
-        serif: ["Georgia", "Cambria", "Times New Roman", "serif"],
-        sans: ["system-ui", "-apple-system", "BlinkMacSystemFont", "Segoe UI", "Roboto", "sans-serif"],
+        serif: ["Cinzel", "Playfair Display", "Georgia", "serif"],
+        sans: ["Inter", "Helvetica Neue", "Arial", "sans-serif"],
       },
     },
   },
   plugins: [],
 };
-
 export default config;

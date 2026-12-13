@@ -1,37 +1,44 @@
-import { SignJWT, jwtVerify } from "jose";
+import { SignJWT, jwtVerify } from 'jose';
+import { cookies } from 'next/headers';
 
-const JWT_SECRET_RAW = process.env.JWT_SECRET || "byfabia-fallback-secret-key-change-in-production";
-const secretKey = new TextEncoder().encode(JWT_SECRET_RAW);
-
-export const ADMIN_EMAIL = (process.env.ADMIN_EMAIL || "pd.hsantos24@gmail.com").toLowerCase().trim();
+const secretKey = process.env.JWT_SECRET || 'fallback-dev-only-change-in-production';
+const key = new TextEncoder().encode(secretKey);
 
 export interface SessionPayload {
+  userId: string;
   email: string;
-  role: "admin" | "customer";
+  role: 'admin' | 'customer';
   name?: string;
 }
 
-export async function signSessionToken(payload: SessionPayload): Promise<string> {
-  return await new SignJWT({ ...payload })
-    .setProtectedHeader({ alg: "HS256" })
+export async function createSession(payload: SessionPayload) {
+  const token = await new SignJWT({ ...payload })
+    .setProtectedHeader({ alg: 'HS256' })
     .setIssuedAt()
-    .setExpirationTime("7d")
-    .sign(secretKey);
+    .setExpirationTime('7d')
+    .sign(key);
+
+  cookies().set('byfabia_session', token, {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === 'production',
+    sameSite: 'lax',
+    path: '/',
+    maxAge: 60 * 60 * 24 * 7,
+  });
 }
 
-export async function verifySessionToken(token: string): Promise<SessionPayload | null> {
+export async function getSession(): Promise<SessionPayload | null> {
+  const token = cookies().get('byfabia_session')?.value;
+  if (!token) return null;
+
   try {
-    const { payload } = await jwtVerify(token, secretKey);
-    return {
-      email: String(payload.email || ""),
-      role: payload.role === "admin" ? "admin" : "customer",
-      name: payload.name ? String(payload.name) : undefined,
-    };
+    const { payload } = await jwtVerify(token, key);
+    return payload as unknown as SessionPayload;
   } catch {
     return null;
   }
 }
 
-export function isAdminEmail(email: string): boolean {
-  return email.toLowerCase().trim() === ADMIN_EMAIL;
+export function clearSession() {
+  cookies().delete('byfabia_session');
 }

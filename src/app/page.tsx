@@ -1,575 +1,426 @@
-"use client";
+'use client';
 
-import React, { useState, useMemo } from "react";
-import Link from "next/link";
-import {
-  Menu,
-  Search,
-  ShoppingBag,
-  ArrowRight,
-  X,
-  Plus,
-  Minus,
-  User,
-} from "lucide-react";
-import {
-  INITIAL_CATALOG,
-  FREE_SHIPPING_THRESHOLD,
-  ProductItem,
-} from "@/lib/catalogData";
+import React, { useState } from 'react';
+import Link from 'next/link';
+import { CATALOG_PRODUCTS, CrochetProduct } from '@/lib/catalogData';
+import { ShoppingBag, Search, User, Heart, X, ShieldCheck, Sparkles, Truck } from 'lucide-react';
 
 interface CartItem {
-  product: ProductItem;
+  product: CrochetProduct;
   size: string;
   color: string;
   quantity: number;
+  customMeasurements?: { bust: string; waist: string; hips: string };
 }
 
-const NAV_ITEMS = [
-  "NOVIDADES",
-  "COLEÇÕES",
-  "SOB ENCOMENDA",
-  "ATELIÊ",
-] as const;
-
 export default function HomePage() {
-  const [activeNav, setActiveNav] = useState<string | null>(null);
-  const [searchOpen, setSearchOpen] = useState(false);
-  const [searchQuery, setSearchQuery] = useState("");
-  const [drawerOpen, setDrawerOpen] = useState(false);
   const [cartOpen, setCartOpen] = useState(false);
   const [cart, setCart] = useState<CartItem[]>([]);
-  const [selectedProduct, setSelectedProduct] = useState<ProductItem | null>(null);
-  const [chosenSize, setChosenSize] = useState<string>("");
-  const [chosenColor, setChosenColor] = useState<string>("");
-  const [cep, setCep] = useState("");
-  const [shippingOptions, setShippingOptions] = useState<
-    { id: string; name: string; price: number; days: number }[]
-  >([]);
+  const [wishlist, setWishlist] = useState<string[]>([]);
+  const [selectedProduct, setSelectedProduct] = useState<CrochetProduct | null>(null);
+  const [selectedSize, setSelectedSize] = useState('M');
+  const [selectedColor, setSelectedColor] = useState('Cru Natural');
+  const [customMeasures, setCustomMeasures] = useState({ bust: '', waist: '', hips: '' });
 
-  const featuredProducts = useMemo(() => {
-    return INITIAL_CATALOG.filter((item) => {
-      const matchesNav = !activeNav || item.category === activeNav;
-      const matchesQuery =
-        !searchQuery.trim() ||
-        item.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        item.yarnDetails.toLowerCase().includes(searchQuery.toLowerCase());
-      return matchesNav && matchesQuery;
-    });
-  }, [activeNav, searchQuery]);
+  // Cálculo de Frete Grátis
+  const [cep, setCep] = useState('');
+  const [shippingInfo, setShippingInfo] = useState<any>(null);
+  const [checkingShipping, setCheckingShipping] = useState(false);
 
-  const subtotal = useMemo(() => {
-    return cart.reduce((acc, item) => acc + item.product.price * item.quantity, 0);
-  }, [cart]);
+  const FREE_SHIPPING_GOAL = 2500;
+  const subtotal = cart.reduce((acc, item) => acc + item.product.price * item.quantity, 0);
+  const hasFreeItem = cart.some((item) => item.product.freeShipping);
+  const unlockedFreeShipping = subtotal >= FREE_SHIPPING_GOAL || hasFreeItem;
+  const missingForFree = Math.max(0, FREE_SHIPPING_GOAL - subtotal);
 
-  const totalQty = useMemo(() => {
-    return cart.reduce((acc, item) => acc + item.quantity, 0);
-  }, [cart]);
-
-  const freeShippingRemaining = Math.max(0, FREE_SHIPPING_THRESHOLD - subtotal);
-  const freeShippingPct = Math.min(100, (subtotal / FREE_SHIPPING_THRESHOLD) * 100);
-
-  function openProduct(product: ProductItem) {
-    setSelectedProduct(product);
-    setChosenSize(product.sizes[0] || "M");
-    setChosenColor(product.colors[0] || "Cru & Preto");
+  function toggleWishlist(id: string) {
+    setWishlist((prev) => (prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]));
   }
 
-  function addItem(product: ProductItem, size: string, color: string) {
-    setCart((prev) => {
-      const idx = prev.findIndex(
-        (i) => i.product.id === product.id && i.size === size && i.color === color
-      );
-      if (idx > -1) {
-        const copy = [...prev];
-        copy[idx].quantity += 1;
-        return copy;
-      }
-      return [...prev, { product, size, color, quantity: 1 }];
-    });
+  function addToCart(product: CrochetProduct) {
+    setCart((prev) => [
+      ...prev,
+      {
+        product,
+        size: selectedSize,
+        color: selectedColor,
+        quantity: 1,
+        customMeasurements: selectedSize === 'SOB MEDIDA' ? customMeasures : undefined,
+      },
+    ]);
     setSelectedProduct(null);
     setCartOpen(true);
   }
 
-  function changeQty(index: number, delta: number) {
-    setCart((prev) => {
-      const copy = [...prev];
-      const next = copy[index].quantity + delta;
-      if (next <= 0) {
-        copy.splice(index, 1);
-      } else {
-        copy[index].quantity = next;
-      }
-      return copy;
-    });
-  }
-
-  async function calcShipping() {
-    if (cep.replace(/\D/g, "").length !== 8) return;
-    const res = await fetch("/api/shipping", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ cep, subtotal }),
-    });
-    const data = await res.json();
-    if (res.ok && Array.isArray(data.options)) {
-      setShippingOptions(data.options);
+  async function calculateShipping() {
+    setCheckingShipping(true);
+    try {
+      const res = await fetch('/api/shipping', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ cep, subtotal, hasFreeShippingItem: hasFreeItem }),
+      });
+      const data = await res.json();
+      setShippingInfo(data);
+    } finally {
+      setCheckingShipping(false);
     }
   }
 
-  function formatPrice(value: number) {
-    return `R$ ${value.toLocaleString("pt-BR", {
-      minimumFractionDigits: value % 1 === 0 ? 0 : 2,
-      maximumFractionDigits: 2,
-    })}`;
-  }
-
   return (
-    <div className="min-h-screen bg-atelier-paper text-atelier-ink">
-      {/* Header Principal Minimalista */}
-      <header className="sticky top-0 z-30 border-b border-atelier-line bg-atelier-paper">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-5 py-4">
-          <button
-            onClick={() => setDrawerOpen(true)}
-            aria-label="Menu"
-            className="p-1 text-atelier-ink hover:opacity-70"
-          >
-            <Menu className="h-5 w-5 stroke-[1.5]" />
-          </button>
+    <div className="min-h-screen bg-white text-prada-black flex flex-col">
+      {/* Barra Superior Minimalista */}
+      <div className="bg-prada-black text-white text-[10px] tracking-[0.22em] uppercase text-center py-2 px-4">
+        FRETE GRÁTIS EM COMPRAS ACIMA DE R$ 2.500 • PASSAPORTE DIGITAL DE AUTENTICIDADE INCLUSO
+      </div>
 
-          <Link
-            href="/"
-            onClick={() => {
-              setActiveNav(null);
-              setSearchQuery("");
-            }}
-            className="font-serif text-xl tracking-[0.28em] text-atelier-ink uppercase sm:text-2xl"
-          >
+      {/* Header Estilo Prada */}
+      <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-prada-border">
+        <div className="max-w-7xl mx-auto px-4 md:px-8 h-16 flex items-center justify-between">
+          <nav className="hidden md:flex items-center gap-6 text-[11px] uppercase tracking-[0.18em]">
+            <a href="#colecao" className="hover:opacity-60">Novidades</a>
+            <a href="#colecao" className="hover:opacity-60">Coleções</a>
+            <a href="#sob-encomenda" className="hover:opacity-60">Sob Encomenda</a>
+            <Link href="/legal" className="hover:opacity-60">Ateliê & Termos</Link>
+          </nav>
+
+          <Link href="/" className="font-serif text-xl md:text-2xl tracking-[0.32em] uppercase">
             BYFABIA
           </Link>
 
-          <div className="flex items-center gap-4">
-            <button
-              onClick={() => setSearchOpen((prev) => !prev)}
-              aria-label="Buscar"
-              className="p-1 text-atelier-ink hover:opacity-70"
-            >
-              <Search className="h-4 w-4 stroke-[1.5]" />
-            </button>
-
-            <Link
-              href="/login"
-              aria-label="Conta"
-              className="p-1 text-atelier-ink hover:opacity-70"
-            >
-              <User className="h-4 w-4 stroke-[1.5]" />
+          <div className="flex items-center gap-4 md:gap-5">
+            <Link href="/perfil" title="Área do Cliente" className="hover:opacity-60">
+              <User className="w-4 h-4 stroke-[1.5]" />
             </Link>
-
-            <button
-              onClick={() => setCartOpen(true)}
-              aria-label="Sacola"
-              className="relative p-1 text-atelier-ink hover:opacity-70"
-            >
-              <ShoppingBag className="h-4 w-4 stroke-[1.5]" />
-              {totalQty > 0 && (
-                <span className="absolute -top-1.5 -right-2 flex h-4 w-4 items-center justify-center rounded-full bg-atelier-ink text-[10px] font-medium text-white">
-                  {totalQty}
+            <Link href="/login" className="text-[10px] uppercase tracking-[0.18em] border border-black px-2.5 py-1 hover:bg-black hover:text-white transition-colors">
+              Entrar
+            </Link>
+            <button onClick={() => setCartOpen(true)} className="relative hover:opacity-60">
+              <ShoppingBag className="w-4 h-4 stroke-[1.5]" />
+              {cart.length > 0 && (
+                <span className="absolute -top-1.5 -right-2 bg-black text-white text-[9px] w-4 h-4 flex items-center justify-center">
+                  {cart.length}
                 </span>
               )}
             </button>
           </div>
         </div>
-
-        {/* Barra de Navegação Editorial */}
-        <nav className="border-t border-atelier-line/70 bg-atelier-paper">
-          <div className="mx-auto flex max-w-6xl items-center justify-center gap-6 overflow-x-auto px-4 py-3 sm:gap-10">
-            {NAV_ITEMS.map((item) => {
-              const isActive = activeNav === item;
-              return (
-                <button
-                  key={item}
-                  onClick={() => setActiveNav(isActive ? null : item)}
-                  className={`whitespace-nowrap text-[11px] tracking-[0.18em] uppercase transition ${
-                    isActive
-                      ? "border-b border-atelier-ink pb-0.5 font-semibold text-atelier-ink"
-                      : "text-atelier-ink/85 hover:text-atelier-ink"
-                  }`}
-                >
-                  {item}
-                </button>
-              );
-            })}
-          </div>
-        </nav>
-
-        {/* Barra de Busca Opcional */}
-        {searchOpen && (
-          <div className="border-t border-atelier-line bg-atelier-bg px-5 py-3">
-            <div className="mx-auto flex max-w-6xl items-center gap-3">
-              <Search className="h-4 w-4 text-atelier-muted" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Buscar peça ou fio..."
-                className="w-full bg-transparent text-xs tracking-wider text-atelier-ink placeholder:text-atelier-muted focus:outline-none"
-              />
-              {searchQuery && (
-                <button
-                  onClick={() => setSearchQuery("")}
-                  className="text-[11px] tracking-widest text-atelier-muted uppercase"
-                >
-                  Limpar
-                </button>
-              )}
-            </div>
-          </div>
-        )}
       </header>
 
-      {/* Hero Full-Bleed */}
-      <section className="relative h-[68vh] min-h-[480px] w-full overflow-hidden bg-atelier-ink">
+      {/* Hero Editorial */}
+      <section className="relative w-full h-[78vh] bg-neutral-900 text-white overflow-hidden">
         <img
-          src="/images/hero-atelier.jpg"
-          alt="Coleção Ateliê Nº 01 — ByFabia"
-          className="h-full w-full object-cover object-center"
+          src="https://images.unsplash.com/photo-1515886657613-9f3515b0c78f?q=80&w=2000&auto=format&fit=crop"
+          alt="Coleção Ateliê BYFABIA"
+          className="w-full h-full object-cover object-center brightness-75"
         />
-        <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/25 to-transparent" />
-
-        <div className="relative z-10 mx-auto flex h-full max-w-6xl flex-col justify-end px-6 pb-12 text-white sm:px-10 sm:pb-16">
-          <span className="text-[11px] tracking-[0.22em] text-white/85 uppercase">
+        <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-transparent to-black/20" />
+        <div className="absolute bottom-12 left-6 md:left-14 max-w-xl">
+          <p className="text-[11px] uppercase tracking-[0.25em] text-neutral-300 mb-2">
             COLEÇÃO ATELIÊ Nº 01
-          </span>
-          <h1 className="mt-2 max-w-2xl font-serif text-3xl leading-[1.12] tracking-[0.04em] uppercase sm:text-5xl">
+          </p>
+          <h1 className="font-serif text-3xl md:text-5xl tracking-[0.12em] leading-tight mb-6">
             O CROCHÊ SOB A ÓTICA DA ALTA-COSTURA
           </h1>
-          <div className="mt-6">
-            <a
-              href="#pecas-em-destaque"
-              className="inline-flex items-center gap-3 border border-white/80 bg-black/20 px-6 py-3.5 text-[11px] font-medium tracking-[0.2em] text-white uppercase backdrop-blur-[2px] transition hover:bg-white hover:text-atelier-ink"
-            >
-              <span>DESCOBRIR A COLEÇÃO</span>
-              <ArrowRight className="h-3.5 w-3.5" />
-            </a>
+          <a
+            href="#colecao"
+            className="inline-block border border-white bg-black/50 backdrop-blur-sm px-6 py-3.5 text-xs uppercase tracking-[0.22em] hover:bg-white hover:text-black transition-colors"
+          >
+            DESCOBRIR A COLEÇÃO →
+          </a>
+        </div>
+      </section>
+
+      {/* Vitrine de Peças */}
+      <section id="colecao" className="max-w-7xl mx-auto w-full px-4 md:px-8 py-16">
+        <div className="flex items-center justify-between mb-8 border-b border-prada-border pb-4">
+          <h2 className="text-xs uppercase tracking-[0.25em] font-medium">PEÇAS EM DESTAQUE</h2>
+          <span className="text-[11px] text-prada-graphite tracking-[0.15em]">
+            {CATALOG_PRODUCTS.length} CRIAÇÕES EXCLUSIVAS
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8">
+          {CATALOG_PRODUCTS.map((product) => {
+            const isFav = wishlist.includes(product.id);
+            return (
+              <div key={product.id} className="group flex flex-col">
+                <div className="relative aspect-[3/4] bg-prada-cream overflow-hidden mb-3 border border-prada-border">
+                  <img
+                    src={product.image}
+                    alt={product.name}
+                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700"
+                  />
+                  <button
+                    onClick={() => toggleWishlist(product.id)}
+                    className="absolute top-3 right-3 bg-white/90 p-2 hover:bg-black hover:text-white transition-colors"
+                    title="Salvar nos gostos"
+                  >
+                    <Heart className={`w-4 h-4 ${isFav ? 'fill-black' : ''}`} />
+                  </button>
+                  {product.freeShipping && (
+                    <span className="absolute bottom-3 left-3 bg-black text-white text-[9px] uppercase tracking-[0.2em] px-2.5 py-1">
+                      FRETE GRÁTIS
+                    </span>
+                  )}
+                </div>
+
+                <h3 className="text-xs uppercase tracking-[0.18em] font-medium">{product.name}</h3>
+                <p className="text-[11px] text-prada-graphite mt-0.5">{product.yarn}</p>
+                <div className="flex items-center justify-between mt-3">
+                  <span className="text-xs font-medium tracking-wider">
+                    R$ {product.price.toLocaleString('pt-BR')}
+                  </span>
+                  <button
+                    onClick={() => {
+                      setSelectedProduct(product);
+                      setSelectedSize(product.sizes[0]);
+                      setSelectedColor(product.colors[0]);
+                    }}
+                    className="text-[10px] uppercase tracking-[0.2em] border border-black px-3 py-1.5 hover:bg-black hover:text-white transition-colors"
+                  >
+                    SELECIONAR
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* Diferenciais Luxo Silencioso */}
+      <section id="sob-encomenda" className="bg-prada-cream border-y border-prada-border py-14 px-4 md:px-8">
+        <div className="max-w-7xl mx-auto grid grid-cols-1 md:grid-cols-3 gap-8">
+          <div className="border border-prada-border bg-white p-6">
+            <ShieldCheck className="w-5 h-5 mb-3 stroke-[1.5]" />
+            <h3 className="text-xs uppercase tracking-[0.2em] font-medium mb-2">PASSAPORTE DIGITAL</h3>
+            <p className="text-xs text-prada-graphite leading-relaxed">
+              Cada peça recebe certificado digital único com registro do fio, artesã responsável e número de série.
+            </p>
+          </div>
+          <div className="border border-prada-border bg-white p-6">
+            <Sparkles className="w-5 h-5 mb-3 stroke-[1.5]" />
+            <h3 className="text-xs uppercase tracking-[0.2em] font-medium mb-2">LINHA DO TEMPO ATELIÊ</h3>
+            <p className="text-xs text-prada-graphite leading-relaxed">
+              Acompanhe no seu perfil cada etapa manual: da seleção dos fios egípcios à revisão final.
+            </p>
+          </div>
+          <div className="border border-prada-border bg-white p-6">
+            <Truck className="w-5 h-5 mb-3 stroke-[1.5]" />
+            <h3 className="text-xs uppercase tracking-[0.2em] font-medium mb-2">NOTA FISCAL & ENVIO SEGURADO</h3>
+            <p className="text-xs text-prada-graphite leading-relaxed">
+              Emissão automática de NF-e autenticada junto à SEFAZ/Gov.br e frete grátis acima de R$ 2.500.
+            </p>
           </div>
         </div>
       </section>
 
-      {/* Peças em Destaque */}
-      <main id="pecas-em-destaque" className="bg-atelier-paper px-5 py-14 sm:px-8 sm:py-16">
-        <div className="mx-auto max-w-6xl">
-          <div className="mb-8 flex items-center justify-between">
-            <h2 className="text-xs font-medium tracking-[0.22em] text-atelier-ink uppercase">
-              PEÇAS EM DESTAQUE
-            </h2>
-            {activeNav && (
-              <button
-                onClick={() => setActiveNav(null)}
-                className="text-[11px] tracking-[0.16em] text-atelier-muted uppercase underline"
-              >
-                Mostrar todas
-              </button>
-            )}
-          </div>
-
-          <div className="grid grid-cols-2 gap-x-5 gap-y-10 sm:gap-x-8 sm:gap-y-12">
-            {featuredProducts.map((product) => (
-              <article
-                key={product.id}
-                onClick={() => openProduct(product)}
-                className="group cursor-pointer"
-              >
-                <div className="aspect-[3/4] w-full overflow-hidden bg-atelier-bg">
-                  <img
-                    src={product.image}
-                    alt={product.name}
-                    className="h-full w-full object-cover object-top transition duration-500 group-hover:scale-[1.03]"
-                  />
-                </div>
-
-                <div className="mt-3.5 space-y-1">
-                  <h3 className="text-[11px] font-semibold tracking-[0.14em] text-atelier-ink uppercase sm:text-xs">
-                    {product.name}
-                  </h3>
-                  <p className="text-[11px] text-atelier-muted sm:text-xs">
-                    {product.yarnDetails}
-                  </p>
-                  <p className="pt-0.5 text-xs font-medium text-atelier-ink sm:text-sm">
-                    {formatPrice(product.price)}
-                  </p>
-                </div>
-              </article>
-            ))}
-          </div>
-        </div>
-      </main>
-
-      {/* Rodapé Editorial */}
-      <footer className="border-t border-atelier-line bg-atelier-bg px-6 py-10 text-xs text-atelier-muted">
-        <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-4 sm:flex-row">
-          <span className="font-serif text-sm tracking-[0.25em] text-atelier-ink uppercase">
-            BYFABIA
-          </span>
-          <div className="flex items-center gap-6 text-[11px] tracking-[0.14em] uppercase">
-            <Link href="/legal" className="hover:text-atelier-ink">
-              ATELIÊ & PRAZOS
-            </Link>
-            <Link href="/perfil" className="hover:text-atelier-ink">
-              MINHA CONTA
-            </Link>
-            <Link href="/login" className="hover:text-atelier-ink">
-              ACESSO
-            </Link>
-          </div>
-          <span className="text-[11px]">© 2026 BYFABIA</span>
-        </div>
-      </footer>
-
-      {/* Menu Lateral */}
-      {drawerOpen && (
-        <div className="fixed inset-0 z-50 flex bg-black/50">
-          <div className="flex h-full w-72 flex-col justify-between bg-atelier-paper p-6">
-            <div>
-              <div className="flex items-center justify-between border-b border-atelier-line pb-4">
-                <span className="font-serif text-lg tracking-[0.24em] uppercase">BYFABIA</span>
-                <button onClick={() => setDrawerOpen(false)}>
-                  <X className="h-5 w-5" />
-                </button>
-              </div>
-              <div className="mt-6 flex flex-col space-y-4">
-                {NAV_ITEMS.map((item) => (
-                  <button
-                    key={item}
-                    onClick={() => {
-                      setActiveNav(item);
-                      setDrawerOpen(false);
-                    }}
-                    className="text-left text-xs tracking-[0.18em] uppercase hover:underline"
-                  >
-                    {item}
-                  </button>
-                ))}
-                <Link
-                  href="/login"
-                  onClick={() => setDrawerOpen(false)}
-                  className="pt-4 text-xs tracking-[0.18em] uppercase underline"
-                >
-                  ENTRAR / ACESSO
-                </Link>
-              </div>
-            </div>
-            <p className="text-[11px] text-atelier-muted">Alta-Costura Artesanal</p>
-          </div>
-        </div>
-      )}
-
-      {/* Modal de Detalhes da Peça */}
+      {/* Modal de Detalhes da Peça + Guia de Preservação + Sob Medida */}
       {selectedProduct && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
-          <div className="relative grid max-h-[90vh] w-full max-w-3xl grid-cols-1 overflow-y-auto bg-atelier-paper sm:grid-cols-2">
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white border border-black max-w-2xl w-full max-h-[90vh] overflow-y-auto p-6 md:p-8 relative">
             <button
               onClick={() => setSelectedProduct(null)}
-              className="absolute top-4 right-4 z-10 bg-white/80 p-1.5 text-atelier-ink"
+              className="absolute top-5 right-5 p-1 hover:opacity-60"
             >
-              <X className="h-4 w-4" />
+              <X className="w-5 h-5" />
             </button>
 
-            <div className="aspect-[3/4] bg-atelier-bg">
-              <img
-                src={selectedProduct.image}
-                alt={selectedProduct.name}
-                className="h-full w-full object-cover object-top"
-              />
-            </div>
+            <p className="text-[10px] uppercase tracking-[0.22em] text-prada-graphite">
+              {selectedProduct.collection} • CONFECÇÃO EM {selectedProduct.craftingDays} DIAS ÚTEIS
+            </p>
+            <h2 className="font-serif text-2xl tracking-[0.15em] mt-1">{selectedProduct.name}</h2>
+            <p className="text-sm font-medium mt-2">R$ {selectedProduct.price.toLocaleString('pt-BR')}</p>
+            <p className="text-xs text-prada-graphite mt-3 leading-relaxed">{selectedProduct.description}</p>
 
-            <div className="flex flex-col justify-between p-6 sm:p-8">
-              <div>
-                <p className="text-[10px] tracking-[0.2em] text-atelier-muted uppercase">
-                  {selectedProduct.sku}
-                </p>
-                <h3 className="mt-1 font-serif text-xl tracking-[0.06em] uppercase">
-                  {selectedProduct.name}
-                </h3>
-                <p className="mt-1 text-xs text-atelier-muted">
-                  {selectedProduct.yarnDetails}
-                </p>
-                <p className="mt-3 text-base font-medium">
-                  {formatPrice(selectedProduct.price)}
-                </p>
-                <p className="mt-4 text-xs leading-relaxed text-atelier-ink/85">
-                  {selectedProduct.description}
-                </p>
-
-                <div className="mt-5">
-                  <p className="text-[11px] tracking-[0.15em] uppercase">Tamanho</p>
-                  <div className="mt-2 flex gap-2">
-                    {selectedProduct.sizes.map((size) => (
-                      <button
-                        key={size}
-                        onClick={() => setChosenSize(size)}
-                        className={`border px-3 py-1.5 text-xs ${
-                          chosenSize === size
-                            ? "border-atelier-ink bg-atelier-ink text-white"
-                            : "border-atelier-line bg-white text-atelier-ink"
-                        }`}
-                      >
-                        {size}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="mt-4">
-                  <p className="text-[11px] tracking-[0.15em] uppercase">Acabamento</p>
-                  <div className="mt-2 flex flex-wrap gap-2">
-                    {selectedProduct.colors.map((color) => (
-                      <button
-                        key={color}
-                        onClick={() => setChosenColor(color)}
-                        className={`border px-3 py-1.5 text-xs ${
-                          chosenColor === color
-                            ? "border-atelier-ink bg-atelier-ink text-white"
-                            : "border-atelier-line bg-white text-atelier-ink"
-                        }`}
-                      >
-                        {color}
-                      </button>
-                    ))}
-                  </div>
-                </div>
+            {/* Cor */}
+            <div className="mt-5">
+              <label className="block text-[10px] uppercase tracking-[0.2em] mb-2">COR DO FIO</label>
+              <div className="flex gap-2">
+                {selectedProduct.colors.map((c) => (
+                  <button
+                    key={c}
+                    onClick={() => setSelectedColor(c)}
+                    className={`px-3 py-2 text-xs border ${selectedColor === c ? 'border-black bg-black text-white' : 'border-prada-border'}`}
+                  >
+                    {c}
+                  </button>
+                ))}
               </div>
-
-              <button
-                onClick={() => addItem(selectedProduct, chosenSize, chosenColor)}
-                className="mt-6 w-full bg-atelier-ink py-3.5 text-xs tracking-[0.2em] text-white uppercase hover:opacity-90"
-              >
-                ADICIONAR À SACOLA
-              </button>
             </div>
+
+            {/* Tamanho ou Sob Medida */}
+            <div className="mt-5">
+              <label className="block text-[10px] uppercase tracking-[0.2em] mb-2">TAMANHO</label>
+              <div className="flex flex-wrap gap-2">
+                {selectedProduct.sizes.map((s) => (
+                  <button
+                    key={s}
+                    onClick={() => setSelectedSize(s)}
+                    className={`px-3 py-2 text-xs border ${selectedSize === s ? 'border-black bg-black text-white' : 'border-prada-border'}`}
+                  >
+                    {s}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {selectedSize === 'SOB MEDIDA' && (
+              <div className="mt-4 bg-prada-cream p-4 border border-prada-border grid grid-cols-3 gap-3">
+                <input
+                  type="number"
+                  placeholder="BUSTO (CM)"
+                  value={customMeasures.bust}
+                  onChange={(e) => setCustomMeasures({ ...customMeasures, bust: e.target.value })}
+                  className="border border-prada-border bg-white px-2.5 py-2 text-xs"
+                />
+                <input
+                  type="number"
+                  placeholder="CINTURA (CM)"
+                  value={customMeasures.waist}
+                  onChange={(e) => setCustomMeasures({ ...customMeasures, waist: e.target.value })}
+                  className="border border-prada-border bg-white px-2.5 py-2 text-xs"
+                />
+                <input
+                  type="number"
+                  placeholder="QUADRIL (CM)"
+                  value={customMeasures.hips}
+                  onChange={(e) => setCustomMeasures({ ...customMeasures, hips: e.target.value })}
+                  className="border border-prada-border bg-white px-2.5 py-2 text-xs"
+                />
+              </div>
+            )}
+
+            {/* Guia Interativo de Preservação */}
+            <div className="mt-6 border-t border-prada-border pt-4">
+              <h4 className="text-[10px] uppercase tracking-[0.2em] font-semibold mb-2">
+                GUIA DE PRESERVAÇÃO & LAVAGEM (COBERTURA DE GARANTIA)
+              </h4>
+              <ul className="text-[11px] text-prada-graphite space-y-1 list-disc pl-4">
+                {selectedProduct.careGuide.map((tip, idx) => (
+                  <li key={idx}>{tip}</li>
+                ))}
+              </ul>
+            </div>
+
+            <button
+              onClick={() => addToCart(selectedProduct)}
+              className="w-full h-12 bg-black text-white text-xs uppercase tracking-[0.22em] mt-6 hover:bg-neutral-800 transition-colors"
+            >
+              ADICIONAR À SACOLA
+            </button>
           </div>
         </div>
       )}
 
-      {/* Drawer da Sacola */}
+      {/* Sacola Lateral (Drawer) com Barra de Frete Grátis */}
       {cartOpen && (
-        <div className="fixed inset-0 z-50 flex justify-end bg-black/50">
-          <div className="flex h-full w-full max-w-md flex-col justify-between bg-atelier-paper p-6">
-            <div className="overflow-y-auto">
-              <div className="flex items-center justify-between border-b border-atelier-line pb-4">
-                <span className="text-xs font-semibold tracking-[0.2em] uppercase">
-                  SACOLA ({totalQty})
-                </span>
+        <div className="fixed inset-0 z-50 bg-black/50 flex justify-end">
+          <div className="bg-white w-full max-w-md h-full flex flex-col justify-between p-6 border-l border-black">
+            <div>
+              <div className="flex items-center justify-between border-b border-prada-border pb-4">
+                <h2 className="text-xs uppercase tracking-[0.25em] font-medium">SACOLA ({cart.length})</h2>
                 <button onClick={() => setCartOpen(false)}>
-                  <X className="h-5 w-5" />
+                  <X className="w-5 h-5" />
                 </button>
               </div>
 
-              <div className="mt-4 border-b border-atelier-line pb-4">
-                <p className="text-[11px] tracking-wider uppercase">
-                  {freeShippingRemaining === 0
-                    ? "FRETE GRÁTIS DESBLOQUEADO"
-                    : `FALTA ${formatPrice(freeShippingRemaining)} PARA FRETE GRÁTIS`}
+              {/* Barra Dinâmica de Frete Grátis */}
+              <div className="bg-prada-cream border border-prada-border p-3.5 mt-4">
+                <p className="text-[11px] uppercase tracking-[0.14em] text-center">
+                  {unlockedFreeShipping
+                    ? 'FRETE GRÁTIS LIBERADO PARA SEU PEDIDO'
+                    : `FALTAM R$ ${missingForFree.toLocaleString('pt-BR')} PARA O FRETE GRÁTIS`}
                 </p>
-                <div className="mt-2 h-1 w-full bg-atelier-line">
+                <div className="w-full h-1.5 bg-neutral-200 mt-2">
                   <div
-                    className="h-full bg-atelier-ink transition-all"
-                    style={{ width: `${freeShippingPct}%` }}
+                    className="h-full bg-black transition-all duration-300"
+                    style={{ width: `${Math.min(100, (subtotal / FREE_SHIPPING_GOAL) * 100)}%` }}
                   />
                 </div>
               </div>
 
-              <div className="mt-4 space-y-4">
+              {/* Itens */}
+              <div className="mt-4 space-y-4 max-h-[42vh] overflow-y-auto">
                 {cart.length === 0 ? (
-                  <p className="py-10 text-center text-xs text-atelier-muted">
-                    Sua sacola está vazia.
-                  </p>
+                  <p className="text-xs text-prada-graphite py-8 text-center">Sua sacola está vazia.</p>
                 ) : (
-                  cart.map((item, idx) => (
-                    <div
-                      key={`${item.product.id}-${item.size}-${item.color}`}
-                      className="flex gap-4 border-b border-atelier-line pb-4"
-                    >
-                      <img
-                        src={item.product.image}
-                        alt={item.product.name}
-                        className="h-20 w-16 object-cover object-top"
-                      />
-                      <div className="flex-1">
-                        <p className="text-xs font-medium tracking-wider uppercase">
-                          {item.product.name}
+                  cart.map((item, i) => (
+                    <div key={i} className="flex justify-between border-b border-prada-border pb-3 text-xs">
+                      <div>
+                        <p className="font-medium tracking-wider">{item.product.name}</p>
+                        <p className="text-[11px] text-prada-graphite">
+                          {item.color} • {item.size}
                         </p>
-                        <p className="text-[11px] text-atelier-muted">
-                          {item.size} · {item.color}
-                        </p>
-                        <div className="mt-2 flex items-center justify-between">
-                          <div className="flex items-center gap-2 border border-atelier-line px-2 py-0.5">
-                            <button onClick={() => changeQty(idx, -1)}>
-                              <Minus className="h-3 w-3" />
-                            </button>
-                            <span className="text-xs">{item.quantity}</span>
-                            <button onClick={() => changeQty(idx, 1)}>
-                              <Plus className="h-3 w-3" />
-                            </button>
-                          </div>
-                          <span className="text-xs font-medium">
-                            {formatPrice(item.product.price * item.quantity)}
-                          </span>
-                        </div>
                       </div>
+                      <p className="font-medium">R$ {item.product.price.toLocaleString('pt-BR')}</p>
                     </div>
                   ))
                 )}
               </div>
-
-              {cart.length > 0 && (
-                <div className="mt-6 border-t border-atelier-line pt-4">
-                  <p className="text-[11px] tracking-[0.15em] uppercase">Calcular Frete</p>
-                  <div className="mt-2 flex gap-2">
-                    <input
-                      type="text"
-                      maxLength={9}
-                      value={cep}
-                      onChange={(e) => setCep(e.target.value)}
-                      placeholder="00000-000"
-                      className="w-full border border-atelier-line px-3 py-2 text-xs"
-                    />
-                    <button
-                      onClick={calcShipping}
-                      className="border border-atelier-ink px-4 py-2 text-xs uppercase"
-                    >
-                      OK
-                    </button>
-                  </div>
-                  {shippingOptions.map((opt) => (
-                    <div
-                      key={opt.id}
-                      className="mt-2 flex justify-between text-[11px] text-atelier-muted"
-                    >
-                      <span>{opt.name}</span>
-                      <span>{opt.price === 0 ? "GRÁTIS" : formatPrice(opt.price)}</span>
-                    </div>
-                  ))}
-                </div>
-              )}
             </div>
 
-            {cart.length > 0 && (
-              <div className="border-t border-atelier-line pt-4">
-                <div className="mb-3 flex justify-between text-xs font-semibold uppercase">
-                  <span>SUBTOTAL</span>
-                  <span>{formatPrice(subtotal)}</span>
-                </div>
-                <Link
-                  href="/login"
-                  className="block w-full bg-atelier-ink py-3.5 text-center text-xs tracking-[0.2em] text-white uppercase"
+            {/* Rodapé Sacola: Cálculo CEP + Checkout */}
+            <div className="border-t border-prada-border pt-4 space-y-3">
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  placeholder="CALCULAR CEP"
+                  value={cep}
+                  onChange={(e) => setCep(e.target.value)}
+                  className="flex-1 h-10 px-3 border border-prada-border text-xs tracking-widest"
+                />
+                <button
+                  onClick={calculateShipping}
+                  disabled={checkingShipping}
+                  className="px-4 h-10 border border-black text-[10px] uppercase tracking-[0.2em] hover:bg-black hover:text-white"
                 >
-                  CONTINUAR PARA CHECKOUT
-                </Link>
+                  {checkingShipping ? '...' : 'CALCULAR'}
+                </button>
               </div>
-            )}
+
+              {shippingInfo && !shippingInfo.error && (
+                <p className="text-[11px] text-prada-graphite">
+                  {shippingInfo.carrier}:{' '}
+                  <strong className="text-black">
+                    {shippingInfo.isFreeShipping ? 'GRÁTIS' : `R$ ${shippingInfo.shippingCost}`}
+                  </strong>{' '}
+                  ({shippingInfo.estimatedDeliveryDays} dias úteis após confecção)
+                </p>
+              )}
+
+              <div className="flex justify-between text-xs font-medium uppercase tracking-widest pt-2">
+                <span>SUBTOTAL</span>
+                <span>R$ {subtotal.toLocaleString('pt-BR')}</span>
+              </div>
+
+              <Link
+                href="/perfil"
+                onClick={() => setCartOpen(false)}
+                className="block w-full h-12 bg-black text-white text-xs uppercase tracking-[0.22em] flex items-center justify-center hover:bg-neutral-800"
+              >
+                FINALIZAR COMPRA (MERCADO LIVRE & NF-E)
+              </Link>
+            </div>
           </div>
         </div>
       )}
+
+      {/* Rodapé Legal (Decreto E-commerce + CDC + LGPD) */}
+      <footer className="border-t border-prada-border bg-white py-10 px-4 md:px-8 text-[11px] text-prada-graphite">
+        <div className="max-w-7xl mx-auto flex flex-col md:flex-row justify-between gap-6">
+          <div>
+            <p className="font-serif text-black text-sm tracking-[0.28em] mb-2">BYFABIA</p>
+            <p>BYFABIA ATELIÊ DE ALTA COSTURA LTDA • CNPJ: 00.000.000/0001-00</p>
+            <p>Atendimento & Suporte: pd.hsantos24@gmail.com</p>
+          </div>
+          <div className="flex flex-wrap gap-6 uppercase tracking-[0.15em] text-[10px] text-black">
+            <Link href="/legal" className="hover:underline">Trocas e Devoluções (7 Dias Úteis)</Link>
+            <Link href="/legal" className="hover:underline">Política de Privacidade (LGPD)</Link>
+            <Link href="/legal" className="hover:underline">Termos de Uso & Garantia</Link>
+          </div>
+        </div>
+      </footer>
     </div>
   );
 }

@@ -1,45 +1,29 @@
-import mongoose, { Schema, Document, Model } from "mongoose";
+import mongoose, { Schema, models } from 'mongoose';
 
-export interface IUser extends Document {
-  email: string;
-  name?: string;
-  role: "admin" | "customer";
-  otpCode?: string;
-  otpExpiresAt?: Date;
-  measurements?: {
-    bust?: string;
-    waist?: string;
-    hips?: string;
-  };
-  address?: {
-    cep?: string;
-    street?: string;
-  };
-  createdAt: Date;
-  updatedAt: Date;
-}
-
-const UserSchema = new Schema<IUser>(
-  {
-    email: { type: String, required: true, unique: true, lowercase: true, trim: true },
-    name: { type: String, trim: true },
-    role: { type: String, enum: ["admin", "customer"], default: "customer" },
-    otpCode: { type: String },
-    otpExpiresAt: { type: Date },
-    measurements: {
-      bust: String,
-      waist: String,
-      hips: String,
+const UserSchema = new Schema({
+  name: { type: String, required: true },
+  email: { type: String, required: true, unique: true, lowercase: true },
+  role: { type: String, enum: ['customer', 'admin'], default: 'customer' },
+  authProvider: { type: String, enum: ['email', 'google', 'apple'], default: 'email' },
+  // Gostos e Preferências do Cliente (Otimização de Perfil)
+  preferences: {
+    favoriteYarns: [{ type: String }], // ex: Algodão Egípcio, Seda Pura
+    favoriteColors: [{ type: String }], // ex: Cru, Preto Profundo
+    savedMeasurements: {
+      bust: Number,
+      waist: Number,
+      hips: Number,
+      length: Number,
     },
-    address: {
-      cep: String,
-      street: String,
-    },
+    wishlist: [{ type: String }],
+    viewedProducts: [{ type: String }],
   },
-  { timestamps: true }
-);
+  lgpdConsent: {
+    accepted: { type: Boolean, required: true, default: true },
+    acceptedAt: { type: Date, default: Date.now },
+  },
+  twoFactorCode: { type: String },
+  twoFactorExpires: { type: Date },
+}, { timestamps: true });
 
-const User: Model<IUser> =
-  mongoose.models.User || mongoose.model<IUser>("User", UserSchema);
-
-export default User;
+export default models.User || mongoose.model('User', UserSchema);

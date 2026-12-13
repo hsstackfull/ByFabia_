@@ -1,122 +1,171 @@
-"use client";
+'use client';
 
-import React, { useState } from "react";
-import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { INITIAL_CATALOG, ProductItem } from "@/lib/catalogData";
+import React, { useState } from 'react';
+import Link from 'next/link';
+import { CATALOG_PRODUCTS } from '@/lib/catalogData';
+import { Plus, RefreshCw, FileCheck, Package } from 'lucide-react';
 
-export default function AdminPage() {
-  const router = useRouter();
-  const [products, setProducts] = useState<ProductItem[]>(INITIAL_CATALOG);
-  const [name, setName] = useState("");
-  const [yarnDetails, setYarnDetails] = useState("");
-  const [price, setPrice] = useState("");
-  const [category, setCategory] = useState<ProductItem["category"]>("ATELIÊ");
+export default function AdminDashboardPage() {
+  const [products, setProducts] = useState(CATALOG_PRODUCTS);
+  const [orders, setOrders] = useState([
+    { id: '#1042', client: 'Mariana Costa', item: 'Vestido Cálice (Sob Medida)', total: 2490, stage: 'EM_CONFECCAO', nfe: 'EMITIDA' },
+    { id: '#1041', client: 'Clara Mendes', item: 'Conjunto Trama Milano (Tam M)', total: 3100, stage: 'ENVIADO', nfe: 'EMITIDA' },
+  ]);
 
-  function handleCreate(e: React.FormEvent) {
+  const [newPieceName, setNewPieceName] = useState('');
+  const [newPieceYarn, setNewPieceYarn] = useState('');
+  const [newPiecePrice, setNewPiecePrice] = useState('');
+  const [freeShippingMin, setFreeShippingMin] = useState(2500);
+
+  function handleAddPiece(e: React.FormEvent) {
     e.preventDefault();
-    if (!name || !price) return;
-    const item: ProductItem = {
-      id: `bf-${Date.now()}`,
-      sku: `BF-AT-${Math.floor(100 + Math.random() * 900)}`,
-      name: name.toUpperCase(),
-      category,
-      price: Number(price),
-      description: "Peça artesanal feita à mão.",
-      yarnDetails: yarnDetails || "Algodão Egípcio",
-      productionDays: 8,
-      sizes: ["P", "M", "G"],
-      colors: ["Cru & Preto"],
-      image: "/images/vestido-calice.jpg",
-      stock: 3,
-      featured: true,
-    };
-    setProducts((prev) => [item, ...prev]);
-    setName("");
-    setYarnDetails("");
-    setPrice("");
+    if (!newPieceName || !newPiecePrice) return;
+    setProducts([
+      {
+        id: `bf-${Date.now()}`,
+        slug: newPieceName.toLowerCase().replace(/\s+/g, '-'),
+        name: newPieceName.toUpperCase(),
+        collection: 'Coleção Ateliê Nº 01',
+        yarn: newPieceYarn || '100% Algodão Egípcio',
+        craftingDays: 12,
+        price: Number(newPiecePrice),
+        freeShipping: Number(newPiecePrice) >= freeShippingMin,
+        colors: ['Cru Natural', 'Preto Profundo'],
+        sizes: ['PP', 'P', 'M', 'G', 'SOB MEDIDA'],
+        description: 'Peça artesanal exclusiva BYFABIA.',
+        careGuide: ['Lavar à mão com sabão neutro.'],
+        image: CATALOG_PRODUCTS[0].image,
+      },
+      ...products,
+    ]);
+    setNewPieceName('');
+    setNewPieceYarn('');
+    setNewPiecePrice('');
   }
 
-  async function handleLogout() {
-    await fetch("/api/auth/2fa", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action: "logout" }),
-    });
-    router.push("/login");
-    router.refresh();
+  function advanceOrderStage(orderId: string) {
+    const stages = ['SELECAO_FIOS', 'EM_CONFECCAO', 'REVISAO_ATELIE', 'ENVIADO', 'ENTREGUE'];
+    setOrders((prev) =>
+      prev.map((o) => {
+        if (o.id !== orderId) return o;
+        const nextIdx = (stages.indexOf(o.stage) + 1) % stages.length;
+        return { ...o, stage: stages[nextIdx] };
+      })
+    );
   }
 
   return (
-    <div className="min-h-screen bg-atelier-paper text-atelier-ink">
-      <header className="border-b border-atelier-line px-6 py-4">
-        <div className="mx-auto flex max-w-6xl items-center justify-between">
-          <Link href="/" className="font-serif text-xl tracking-[0.26em] uppercase">
-            BYFABIA
-          </Link>
-          <span className="text-[11px] tracking-[0.2em] uppercase">ATELIÊ ADMIN</span>
-          <button
-            onClick={handleLogout}
-            className="text-[11px] tracking-[0.18em] uppercase underline"
-          >
-            SAIR
-          </button>
+    <div className="min-h-screen bg-white text-prada-black">
+      <header className="border-b border-black px-6 h-16 flex items-center justify-between">
+        <div className="flex items-center gap-3">
+          <span className="font-serif text-lg tracking-[0.28em]">BYFABIA — ATELIÊ ADMIN</span>
         </div>
+        <Link href="/" className="text-[10px] uppercase tracking-[0.2em] border border-black px-3 py-1.5 hover:bg-black hover:text-white">
+          VER LOJA
+        </Link>
       </header>
 
-      <main className="mx-auto max-w-6xl space-y-10 px-6 py-10">
-        <form onSubmit={handleCreate} className="grid grid-cols-1 gap-4 border border-atelier-line p-6 sm:grid-cols-5">
-          <input
-            type="text"
-            required
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder="Nome da peça"
-            className="border border-atelier-line px-3 py-2 text-xs"
-          />
-          <input
-            type="text"
-            value={yarnDetails}
-            onChange={(e) => setYarnDetails(e.target.value)}
-            placeholder="Fio / Composição"
-            className="border border-atelier-line px-3 py-2 text-xs"
-          />
-          <select
-            value={category}
-            onChange={(e) => setCategory(e.target.value as ProductItem["category"])}
-            className="border border-atelier-line px-3 py-2 text-xs"
-          >
-            <option value="NOVIDADES">NOVIDADES</option>
-            <option value="COLEÇÕES">COLEÇÕES</option>
-            <option value="SOB ENCOMENDA">SOB ENCOMENDA</option>
-            <option value="ATELIÊ">ATELIÊ</option>
-          </select>
-          <input
-            type="number"
-            required
-            value={price}
-            onChange={(e) => setPrice(e.target.value)}
-            placeholder="Valor (R$)"
-            className="border border-atelier-line px-3 py-2 text-xs"
-          />
-          <button type="submit" className="bg-atelier-ink py-2 text-xs tracking-[0.18em] text-white uppercase">
-            PUBLICAR
-          </button>
-        </form>
-
-        <div className="divide-y divide-atelier-line border border-atelier-line">
-          {products.map((p) => (
-            <div key={p.id} className="flex items-center justify-between px-6 py-4 text-xs">
-              <div>
-                <p className="font-semibold tracking-wider uppercase">{p.name}</p>
-                <p className="text-atelier-muted">{p.yarnDetails}</p>
-              </div>
-              <p className="font-medium">
-                R$ {p.price.toLocaleString("pt-BR")}
-              </p>
+      <main className="max-w-6xl mx-auto px-4 md:px-8 py-10 space-y-10">
+        {/* Métricas Principais */}
+        <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+          <div className="border border-black p-5">
+            <span className="text-[10px] uppercase tracking-[0.2em] text-prada-graphite">VENDAS DO MÊS</span>
+            <p className="font-serif text-2xl mt-2">R$ 48.920</p>
+          </div>
+          <div className="border border-black p-5">
+            <span className="text-[10px] uppercase tracking-[0.2em] text-prada-graphite">ENCOMENDAS ATIVAS</span>
+            <p className="font-serif text-2xl mt-2">{orders.length}</p>
+          </div>
+          <div className="border border-black p-5">
+            <span className="text-[10px] uppercase tracking-[0.2em] text-prada-graphite">REGRA FRETE GRÁTIS</span>
+            <div className="flex items-center gap-2 mt-2">
+              <span className="text-sm">R$</span>
+              <input
+                type="number"
+                value={freeShippingMin}
+                onChange={(e) => setFreeShippingMin(Number(e.target.value))}
+                className="w-24 border-b border-black font-serif text-xl focus:outline-none"
+              />
             </div>
-          ))}
+          </div>
+          <div className="border border-black p-5">
+            <span className="text-[10px] uppercase tracking-[0.2em] text-prada-graphite">INTEGRAÇÕES ATIVAS</span>
+            <p className="text-xs font-medium mt-2">Mercado Livre API • NF-e Gov.br</p>
+          </div>
         </div>
+
+        {/* Cadastro Rápido em 1 Bloco */}
+        <section className="border border-prada-border bg-prada-cream p-6">
+          <h2 className="text-xs uppercase tracking-[0.22em] font-medium mb-4 flex items-center gap-2">
+            <Plus className="w-4 h-4" /> CADASTRAR NOVA PEÇA DE CROCHÊ
+          </h2>
+          <form onSubmit={handleAddPiece} className="grid grid-cols-1 md:grid-cols-4 gap-3">
+            <input
+              type="text"
+              required
+              placeholder="NOME DA PEÇA"
+              value={newPieceName}
+              onChange={(e) => setNewPieceName(e.target.value)}
+              className="h-11 px-3 bg-white border border-prada-border text-xs tracking-wider"
+            />
+            <input
+              type="text"
+              placeholder="COMPOSIÇÃO DO FIO"
+              value={newPieceYarn}
+              onChange={(e) => setNewPieceYarn(e.target.value)}
+              className="h-11 px-3 bg-white border border-prada-border text-xs tracking-wider"
+            />
+            <input
+              type="number"
+              required
+              placeholder="PREÇO (R$)"
+              value={newPiecePrice}
+              onChange={(e) => setNewPiecePrice(e.target.value)}
+              className="h-11 px-3 bg-white border border-prada-border text-xs tracking-wider"
+            />
+            <button
+              type="submit"
+              className="h-11 bg-black text-white text-xs uppercase tracking-[0.2em] hover:bg-neutral-800"
+            >
+              + PUBLICAR PEÇA
+            </button>
+          </form>
+        </section>
+
+        {/* Gestão Dinâmica de Encomendas */}
+        <section className="border border-black p-6">
+          <h2 className="text-xs uppercase tracking-[0.22em] font-medium mb-4 flex items-center gap-2">
+            <Package className="w-4 h-4" /> GESTÃO DE ENCOMENDAS & STATUS EM UM TOQUE
+          </h2>
+          <div className="divide-y divide-prada-border">
+            {orders.map((order) => (
+              <div key={order.id} className="py-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
+                <div>
+                  <p className="text-xs font-medium tracking-wider">
+                    PEDIDO {order.id} — {order.item}
+                  </p>
+                  <p className="text-[11px] text-prada-graphite">
+                    Cliente: {order.client} • R$ {order.total.toLocaleString('pt-BR')} •{' '}
+                    <span className="inline-flex items-center gap-1 text-black">
+                      <FileCheck className="w-3 h-3" /> NF-e {order.nfe}
+                    </span>
+                  </p>
+                </div>
+                <div className="flex items-center gap-3">
+                  <span className="text-[10px] uppercase tracking-[0.2em] border border-black px-3 py-1.5">
+                    {order.stage.replace('_', ' ')}
+                  </span>
+                  <button
+                    onClick={() => advanceOrderStage(order.id)}
+                    className="flex items-center gap-1.5 bg-black text-white px-3 py-1.5 text-[10px] uppercase tracking-[0.18em] hover:bg-neutral-800"
+                  >
+                    <RefreshCw className="w-3 h-3" /> AVANÇAR ETAPA
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
       </main>
     </div>
   );

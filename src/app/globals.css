@@ -1,12 +1,16 @@
+@import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500;600&family=Inter:wght@300;400;500;600&display=swap');
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
-html {
-  scroll-behavior: smooth;
+* {
+  border-radius: 0px !important;
 }
 
 body {
-  background-color: #F4F2EE;
-  color: #141413;
+  background-color: #FFFFFF;
+  color: #111111;
+  font-family: 'Inter', sans-serif;
+  -webkit-font-smoothing: antialiased;
 }

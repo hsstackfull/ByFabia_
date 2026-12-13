@@ -1,43 +1,48 @@
-import mongoose, { Schema, Document, Model } from "mongoose";
+import mongoose, { Schema, models } from 'mongoose';
 
-export interface IOrder extends Document {
-  orderNumber: string;
-  customerEmail: string;
-  customerName: string;
-  subtotal: number;
-  shippingCost: number;
-  total: number;
-  status: "pending" | "paid" | "in_production" | "shipped" | "delivered";
-  channel: "site" | "mercadolivre";
-  externalOrderId?: string;
-  nfeKey?: string;
-  nfeUrl?: string;
-  createdAt: Date;
-  updatedAt: Date;
-}
-
-const OrderSchema = new Schema<IOrder>(
-  {
-    orderNumber: { type: String, required: true, unique: true },
-    customerEmail: { type: String, required: true, lowercase: true, trim: true },
-    customerName: { type: String, required: true },
-    subtotal: { type: Number, required: true },
-    shippingCost: { type: Number, default: 0 },
-    total: { type: Number, required: true },
-    status: {
-      type: String,
-      enum: ["pending", "paid", "in_production", "shipped", "delivered"],
-      default: "pending",
+const OrderSchema = new Schema({
+  orderNumber: { type: String, required: true, unique: true },
+  customerEmail: { type: String, required: true },
+  customerName: { type: String, required: true },
+  customerCpf: { type: String, required: true },
+  items: [{
+    productId: String,
+    name: String,
+    price: Number,
+    quantity: Number,
+    size: String,
+    color: String,
+    customMeasurements: {
+      bust: Number,
+      waist: Number,
+      hips: Number,
     },
-    channel: { type: String, enum: ["site", "mercadolivre"], default: "site" },
-    externalOrderId: { type: String },
-    nfeKey: { type: String },
-    nfeUrl: { type: String },
+    digitalPassportCode: String, // Passaporte Digital Único
+  }],
+  shipping: {
+    cep: String,
+    address: String,
+    cost: Number,
+    isFreeShipping: Boolean,
+    mercadoLivreShipmentId: String,
   },
-  { timestamps: true }
-);
+  totalAmount: { type: Number, required: true },
+  // Linha do Tempo da Confecção Artesanal
+  productionStage: {
+    type: String,
+    enum: ['SELECAO_FIOS', 'EM_CONFECCAO', 'REVISAO_ATELIE', 'ENVIADO', 'ENTREGUE'],
+    default: 'SELECAO_FIOS',
+  },
+  paymentStatus: { type: String, enum: ['PENDENTE', 'APROVADO', 'ESTORNADO'], default: 'PENDENTE' },
+  mercadoLivrePaymentId: { type: String },
+  // Nota Fiscal Autenticada SEFAZ / Gov.br
+  invoice: {
+    status: { type: String, enum: ['AGUARDANDO_PAGAMENTO', 'EMITIDA', 'ERRO'], default: 'AGUARDANDO_PAGAMENTO' },
+    nfeNumber: String,
+    accessKey: String,
+    pdfUrl: String,
+  },
+  termsAcceptedAt: { type: Date, required: true },
+}, { timestamps: true });
 
-const Order: Model<IOrder> =
-  mongoose.models.Order || mongoose.model<IOrder>("Order", OrderSchema);
-
-export default Order;
+export default models.Order || mongoose.model('Order', OrderSchema);

@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "BYFABIA | Coleção Ateliê Nº 01",
-  description: "O crochê sob a ótica da alta-costura.",
+  title: "BYFABIA — Alta-Costura em Crochê",
+  description: "Loja oficial BYFABIA. Peças exclusivas de crochê artesanal sob encomenda.",
 };
 
 export default function RootLayout({
@@ -13,9 +13,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="pt-BR">
-      <body className="min-h-screen bg-atelier-bg text-atelier-ink antialiased">
-        {children}
-      </body>
+      <body>{children}</body>
     </html>
   );
 }
