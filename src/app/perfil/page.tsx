@@ -205,69 +205,72 @@ export default function CustomerProfilePage() {
     name.trim() && !name.includes('@') ? name.trim().split(/\s+/)[0].toUpperCase() : 'CLIENTE';
 
   return (
-    <div className="min-h-screen bg-prada-cream text-prada-black flex flex-col">
-      <div className="bg-black text-white text-[10px] tracking-[0.22em] uppercase text-center py-2 px-4">
+    <div className="min-h-screen bg-prada-cream text-prada-black flex flex-col overflow-x-hidden">
+      <div className="bg-black text-white text-[9px] sm:text-[10px] tracking-[0.16em] sm:tracking-[0.22em] uppercase text-center py-2 px-3 sm:px-4">
         ATELIÊ PRIVADO BYFABIA • CADASTRO, MEDIDAS & ACOMPANHAMENTO DE PEÇAS
       </div>
 
-      <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-prada-border px-4 md:px-8 h-16 flex items-center justify-between gap-4">
-        <div className="flex items-center gap-4">
-          <Link href="/" className="font-serif text-xl tracking-[0.3em] uppercase">
+      <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-prada-border px-3 sm:px-6 md:px-8 h-16 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-3 min-w-0">
+          <Link
+            href="/"
+            className="font-serif text-base sm:text-xl tracking-[0.2em] sm:tracking-[0.3em] uppercase whitespace-nowrap shrink-0"
+          >
             BYFABIA
           </Link>
-          <span className="hidden lg:inline text-[10px] uppercase tracking-[0.22em] text-prada-graphite border-l border-prada-border pl-4">
+          <span className="hidden lg:inline text-[10px] uppercase tracking-[0.22em] text-prada-graphite border-l border-prada-border pl-4 truncate">
             ÁREA PRIVATIVA • {displayFirstName}
           </span>
         </div>
 
-        <div className="flex items-center gap-2.5 sm:gap-3">
+        <div className="flex items-center gap-2 shrink-0">
           <Link
             href="/"
-            className="border border-prada-border px-3 py-1.5 text-[10px] uppercase tracking-[0.18em] hover:border-black transition-colors"
+            className="border border-prada-border px-2.5 sm:px-3 py-1.5 text-[9px] sm:text-[10px] uppercase tracking-[0.16em] hover:border-black transition-colors whitespace-nowrap"
           >
             Loja
           </Link>
           <button
             type="button"
             onClick={handleLogout}
-            className="flex items-center gap-1.5 bg-black text-white border border-black px-3 py-1.5 text-[10px] uppercase tracking-[0.18em] hover:bg-neutral-800 transition-colors"
+            className="flex items-center gap-1.5 bg-black text-white border border-black px-2.5 sm:px-3 py-1.5 text-[9px] sm:text-[10px] uppercase tracking-[0.14em] sm:tracking-[0.18em] hover:bg-neutral-800 transition-colors whitespace-nowrap"
           >
-            <LogOut className="w-3.5 h-3.5" />
-            <span>Encerrar Sessão</span>
+            <LogOut className="w-3.5 h-3.5 shrink-0" />
+            <span>Sair</span>
           </button>
         </div>
       </header>
 
-      <main className="max-w-5xl w-full mx-auto px-4 md:px-8 py-10 space-y-8 flex-1">
-        <section className="bg-white border border-prada-border p-6 md:p-8 flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div>
-            <p className="text-[10px] uppercase tracking-[0.24em] text-prada-graphite">
+      <main className="max-w-5xl w-full mx-auto px-3 sm:px-6 md:px-8 py-6 sm:py-10 space-y-6 sm:space-y-8 flex-1">
+        <section className="bg-white border border-prada-border p-5 sm:p-6 md:p-8 flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="min-w-0">
+            <p className="text-[10px] uppercase tracking-[0.22em] text-prada-graphite">
               MEMBRO DO ATELIÊ
             </p>
-            <h1 className="font-serif text-2xl md:text-3xl tracking-[0.12em] mt-1">
+            <h1 className="font-serif text-xl sm:text-2xl md:text-3xl tracking-[0.08em] sm:tracking-[0.12em] mt-1 break-words">
               {name.trim() ? name.trim() : 'Complete seu cadastro'}
             </h1>
-            <p className="text-xs text-prada-graphite mt-1">
+            <p className="text-xs text-prada-graphite mt-1 break-all sm:break-normal">
               {email || 'Sessão ativa'}
               {address.city && address.state ? ` • ${address.city}/${address.state}` : ''}
             </p>
           </div>
 
-          <div className="flex flex-wrap gap-2 text-[10px] uppercase tracking-[0.18em]">
-            <span className="border border-black px-3 py-1.5 bg-prada-cream">
+          <div className="flex flex-wrap gap-2 text-[9px] sm:text-[10px] uppercase tracking-[0.16em]">
+            <span className="border border-black px-3 py-1.5 bg-prada-cream whitespace-nowrap">
               {favoriteYarns.length} FIOS FAVORITOS
             </span>
-            <span className="border border-black px-3 py-1.5 bg-prada-cream">
+            <span className="border border-black px-3 py-1.5 bg-prada-cream whitespace-nowrap">
               {favoriteColors.length} TONS PREFERIDOS
             </span>
           </div>
         </section>
 
-        <form onSubmit={handleSaveProfile} className="bg-white border border-prada-border p-6 md:p-8 space-y-6">
+        <form onSubmit={handleSaveProfile} className="bg-white border border-prada-border p-5 sm:p-6 md:p-8 space-y-6">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between border-b border-prada-border pb-4 gap-3">
             <div>
-              <h2 className="text-xs uppercase tracking-[0.22em] font-medium flex items-center gap-2">
-                <User className="w-4 h-4 stroke-[1.5]" /> DADOS PESSOAIS & ENDEREÇO DE ENTREGA
+              <h2 className="text-xs uppercase tracking-[0.2em] font-medium flex items-center gap-2">
+                <User className="w-4 h-4 stroke-[1.5] shrink-0" /> DADOS PESSOAIS & ENDEREÇO DE ENTREGA
               </h2>
               <p className="text-[11px] text-prada-graphite mt-1">
                 Utilizados para identificação no site, emissão de NF-e e envio segurado.
@@ -276,7 +279,7 @@ export default function CustomerProfilePage() {
 
             {profileFeedback && (
               <span
-                className={`text-[10px] uppercase tracking-[0.16em] px-3 py-1.5 ${
+                className={`text-[10px] uppercase tracking-[0.15em] px-3 py-1.5 w-fit ${
                   profileFeedback.type === 'ok'
                     ? 'bg-black text-white'
                     : 'border border-red-700 text-red-700 bg-red-50'
@@ -345,7 +348,7 @@ export default function CustomerProfilePage() {
           <div className="pt-4 border-t border-prada-border">
             <div className="flex items-center justify-between mb-3">
               <h3 className="text-[10px] uppercase tracking-[0.2em] font-medium flex items-center gap-2">
-                <MapPin className="w-3.5 h-3.5 stroke-[1.5]" /> ENDEREÇO COMPLETO
+                <MapPin className="w-3.5 h-3.5 stroke-[1.5] shrink-0" /> ENDEREÇO COMPLETO
               </h3>
               {loadingCep && (
                 <span className="text-[10px] uppercase tracking-[0.16em] text-prada-graphite">
@@ -354,8 +357,8 @@ export default function CustomerProfilePage() {
               )}
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-6 gap-4 text-xs">
-              <div className="md:col-span-2">
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-6 gap-4 text-xs">
+              <div className="sm:col-span-1 md:col-span-2">
                 <label className="block text-[10px] uppercase tracking-[0.18em] text-prada-graphite mb-1.5">
                   CEP
                 </label>
@@ -369,7 +372,7 @@ export default function CustomerProfilePage() {
                 />
               </div>
 
-              <div className="md:col-span-4">
+              <div className="sm:col-span-1 md:col-span-4">
                 <label className="block text-[10px] uppercase tracking-[0.18em] text-prada-graphite mb-1.5">
                   LOGRADOURO (RUA / AVENIDA)
                 </label>
@@ -382,7 +385,7 @@ export default function CustomerProfilePage() {
                 />
               </div>
 
-              <div className="md:col-span-1">
+              <div className="sm:col-span-1 md:col-span-1">
                 <label className="block text-[10px] uppercase tracking-[0.18em] text-prada-graphite mb-1.5">
                   NÚMERO
                 </label>
@@ -395,7 +398,7 @@ export default function CustomerProfilePage() {
                 />
               </div>
 
-              <div className="md:col-span-2">
+              <div className="sm:col-span-1 md:col-span-2">
                 <label className="block text-[10px] uppercase tracking-[0.18em] text-prada-graphite mb-1.5">
                   COMPLEMENTO
                 </label>
@@ -408,7 +411,7 @@ export default function CustomerProfilePage() {
                 />
               </div>
 
-              <div className="md:col-span-3">
+              <div className="sm:col-span-2 md:col-span-3">
                 <label className="block text-[10px] uppercase tracking-[0.18em] text-prada-graphite mb-1.5">
                   BAIRRO
                 </label>
@@ -421,7 +424,7 @@ export default function CustomerProfilePage() {
                 />
               </div>
 
-              <div className="md:col-span-4">
+              <div className="sm:col-span-1 md:col-span-4">
                 <label className="block text-[10px] uppercase tracking-[0.18em] text-prada-graphite mb-1.5">
                   CIDADE
                 </label>
@@ -434,7 +437,7 @@ export default function CustomerProfilePage() {
                 />
               </div>
 
-              <div className="md:col-span-2">
+              <div className="sm:col-span-1 md:col-span-2">
                 <label className="block text-[10px] uppercase tracking-[0.18em] text-prada-graphite mb-1.5">
                   ESTADO (UF)
                 </label>
@@ -453,11 +456,11 @@ export default function CustomerProfilePage() {
           <div className="pt-4 border-t border-prada-border flex flex-col md:flex-row md:items-end justify-between gap-6">
             <div className="flex-1">
               <h3 className="text-[10px] uppercase tracking-[0.2em] font-medium flex items-center gap-2 mb-3">
-                <Ruler className="w-4 h-4 stroke-[1.5]" /> MEDIDAS SOB MEDIDA (ATELIÊ)
+                <Ruler className="w-4 h-4 stroke-[1.5] shrink-0" /> MEDIDAS SOB MEDIDA (ATELIÊ)
               </h3>
-              <div className="grid grid-cols-3 gap-3 max-w-md text-xs">
-                <div className="border border-prada-border p-3 bg-prada-cream/50">
-                  <label className="block text-[9px] uppercase tracking-[0.16em] text-prada-graphite mb-1">
+              <div className="grid grid-cols-3 gap-2.5 sm:gap-3 max-w-md text-xs">
+                <div className="border border-prada-border p-2.5 sm:p-3 bg-prada-cream/50">
+                  <label className="block text-[9px] uppercase tracking-[0.14em] text-prada-graphite mb-1">
                     BUSTO (CM)
                   </label>
                   <input
@@ -467,8 +470,8 @@ export default function CustomerProfilePage() {
                     className="w-full bg-transparent font-semibold text-sm focus:outline-none"
                   />
                 </div>
-                <div className="border border-prada-border p-3 bg-prada-cream/50">
-                  <label className="block text-[9px] uppercase tracking-[0.16em] text-prada-graphite mb-1">
+                <div className="border border-prada-border p-2.5 sm:p-3 bg-prada-cream/50">
+                  <label className="block text-[9px] uppercase tracking-[0.14em] text-prada-graphite mb-1">
                     CINTURA (CM)
                   </label>
                   <input
@@ -478,8 +481,8 @@ export default function CustomerProfilePage() {
                     className="w-full bg-transparent font-semibold text-sm focus:outline-none"
                   />
                 </div>
-                <div className="border border-prada-border p-3 bg-prada-cream/50">
-                  <label className="block text-[9px] uppercase tracking-[0.16em] text-prada-graphite mb-1">
+                <div className="border border-prada-border p-2.5 sm:p-3 bg-prada-cream/50">
+                  <label className="block text-[9px] uppercase tracking-[0.14em] text-prada-graphite mb-1">
                     QUADRIL (CM)
                   </label>
                   <input
@@ -495,27 +498,29 @@ export default function CustomerProfilePage() {
             <button
               type="submit"
               disabled={savingProfile}
-              className="h-12 px-7 bg-black text-white text-[10px] uppercase tracking-[0.22em] hover:bg-neutral-800 transition-colors shrink-0"
+              className="w-full md:w-auto h-12 px-6 bg-black text-white text-[10px] uppercase tracking-[0.2em] hover:bg-neutral-800 transition-colors shrink-0 whitespace-nowrap"
             >
               {savingProfile ? 'SALVANDO...' : 'SALVAR DADOS & ENDEREÇO'}
             </button>
           </div>
         </form>
 
-        <section className="bg-white border border-prada-border p-6 md:p-8">
+        <section className="bg-white border border-prada-border p-5 sm:p-6 md:p-8">
           <div className="flex flex-col md:flex-row md:items-center justify-between border-b border-prada-border pb-4 mb-6 gap-2">
             <div>
               <p className="text-[10px] uppercase tracking-[0.22em] text-prada-graphite flex items-center gap-1.5">
-                <Package className="w-3.5 h-3.5" /> PEDIDO #1042 • SOB MEDIDA
+                <Package className="w-3.5 h-3.5 shrink-0" /> PEDIDO #1042 • SOB MEDIDA
               </p>
-              <h2 className="font-serif text-xl tracking-[0.15em] mt-1">VESTIDO CÁLICE — CRU NATURAL</h2>
+              <h2 className="font-serif text-lg sm:text-xl tracking-[0.12em] sm:tracking-[0.15em] mt-1">
+                VESTIDO CÁLICE — CRU NATURAL
+              </h2>
             </div>
-            <span className="inline-block bg-black text-white text-[10px] uppercase tracking-[0.2em] px-3 py-1.5 w-fit">
+            <span className="inline-block bg-black text-white text-[9px] sm:text-[10px] uppercase tracking-[0.18em] px-3 py-1.5 w-fit">
               ETAPA ATUAL: EM CONFECÇÃO NO ATELIÊ
             </span>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 text-xs">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 text-xs">
             {[
               { step: '01. SELEÇÃO DOS FIOS', done: true, desc: 'Algodão Egípcio certificado separado.' },
               { step: '02. TECELAGEM MANUAL', done: true, desc: 'Pontos geométricos em execução.' },
@@ -534,39 +539,39 @@ export default function CustomerProfilePage() {
             ))}
           </div>
 
-          <div className="mt-6 pt-6 border-t border-prada-border flex flex-wrap gap-3">
+          <div className="mt-6 pt-6 border-t border-prada-border flex flex-col sm:flex-row flex-wrap gap-3">
             <button
               type="button"
               onClick={() => setActiveDocModal('passport')}
-              className="flex items-center gap-2 border border-black px-4 py-2.5 text-[10px] uppercase tracking-[0.2em] hover:bg-black hover:text-white transition-colors"
+              className="flex items-center justify-center gap-2 border border-black px-4 py-2.5 text-[10px] uppercase tracking-[0.18em] hover:bg-black hover:text-white transition-colors"
             >
-              <ShieldCheck className="w-4 h-4" /> PASSAPORTE DIGITAL #BF-2026-0042
+              <ShieldCheck className="w-4 h-4 shrink-0" /> PASSAPORTE DIGITAL #BF-2026-0042
             </button>
             <button
               type="button"
               onClick={() => setActiveDocModal('nfe')}
-              className="flex items-center gap-2 border border-prada-border px-4 py-2.5 text-[10px] uppercase tracking-[0.2em] hover:border-black transition-colors"
+              className="flex items-center justify-center gap-2 border border-prada-border px-4 py-2.5 text-[10px] uppercase tracking-[0.18em] hover:border-black transition-colors"
             >
-              <FileText className="w-4 h-4" /> NOTA FISCAL (SEFAZ / GOV.BR)
+              <FileText className="w-4 h-4 shrink-0" /> NOTA FISCAL (SEFAZ / GOV.BR)
             </button>
           </div>
         </section>
 
-        <section className="bg-white border border-prada-border p-6 md:p-8 space-y-6">
-          <div className="flex items-center justify-between border-b border-prada-border pb-4">
-            <h2 className="text-xs uppercase tracking-[0.22em] font-medium flex items-center gap-2">
-              <Heart className="w-4 h-4 stroke-[1.5]" /> SEUS GOSTOS & CURADORIA PERSONALIZADA
+        <section className="bg-white border border-prada-border p-5 sm:p-6 md:p-8 space-y-6">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between border-b border-prada-border pb-4 gap-2">
+            <h2 className="text-xs uppercase tracking-[0.2em] font-medium flex items-center gap-2">
+              <Heart className="w-4 h-4 stroke-[1.5] shrink-0" /> SEUS GOSTOS & CURADORIA PERSONALIZADA
             </h2>
             {savedNotice && (
               <span className="text-[10px] uppercase tracking-widest flex items-center gap-1 text-black">
-                <CheckCircle2 className="w-3.5 h-3.5" /> PREFERÊNCIAS SALVAS
+                <CheckCircle2 className="w-3.5 h-3.5 shrink-0" /> PREFERÊNCIAS SALVAS
               </span>
             )}
           </div>
 
           <div>
             <p className="text-[10px] uppercase tracking-[0.18em] text-prada-graphite mb-3 flex items-center gap-1.5">
-              <Sparkles className="w-3.5 h-3.5" /> FIOS DE PREFERÊNCIA
+              <Sparkles className="w-3.5 h-3.5 shrink-0" /> FIOS DE PREFERÊNCIA
             </p>
             <div className="flex flex-wrap gap-2">
               {['Algodão Egípcio', 'Seda Pura', 'Linho Cru', 'Algodão Mercerizado', 'Viscose Nobre'].map(
@@ -577,7 +582,7 @@ export default function CustomerProfilePage() {
                       type="button"
                       key={yarn}
                       onClick={() => toggleYarn(yarn)}
-                      className={`px-4 py-2 text-xs border transition-colors ${
+                      className={`px-3.5 py-2 text-xs border transition-colors ${
                         active
                           ? 'border-black bg-black text-white'
                           : 'border-prada-border hover:border-black'
@@ -604,7 +609,7 @@ export default function CustomerProfilePage() {
                       type="button"
                       key={color}
                       onClick={() => toggleColor(color)}
-                      className={`px-4 py-2 text-xs border transition-colors ${
+                      className={`px-3.5 py-2 text-xs border transition-colors ${
                         active
                           ? 'border-black bg-black text-white'
                           : 'border-prada-border hover:border-black'
@@ -621,8 +626,8 @@ export default function CustomerProfilePage() {
       </main>
 
       {activeDocModal && (
-        <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
-          <div className="bg-white border border-black max-w-md w-full p-6 relative space-y-4">
+        <div className="fixed inset-0 z-50 bg-black/60 flex items-end sm:items-center justify-center p-0 sm:p-4">
+          <div className="bg-white border border-black max-w-md w-full p-5 sm:p-6 relative space-y-4">
             <button
               type="button"
               onClick={() => setActiveDocModal(null)}
