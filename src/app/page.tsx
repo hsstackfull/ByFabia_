@@ -1,9 +1,10 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { CATALOG_PRODUCTS, CrochetProduct } from '@/lib/catalogData';
-import { ShoppingBag, Search, User, Heart, X, ShieldCheck, Sparkles, Truck } from 'lucide-react';
+import { ShoppingBag, User, Heart, X, ShieldCheck, Sparkles, Truck, ChevronDown, LogOut } from 'lucide-react';
 
 interface CartItem {
   product: CrochetProduct;
@@ -20,6 +21,7 @@ interface SessionUser {
 }
 
 export default function HomePage() {
+  const router = useRouter();
   const [cartOpen, setCartOpen] = useState(false);
   const [cart, setCart] = useState<CartItem[]>([]);
   const [wishlist, setWishlist] = useState<string[]>([]);
@@ -28,6 +30,8 @@ export default function HomePage() {
   const [selectedColor, setSelectedColor] = useState('Cru Natural');
   const [customMeasures, setCustomMeasures] = useState({ bust: '', waist: '', hips: '' });
   const [sessionUser, setSessionUser] = useState<SessionUser | null>(null);
+  const [accountMenuOpen, setAccountMenuOpen] = useState(false);
+  const accountMenuRef = useRef<HTMLDivElement>(null);
 
   // Cálculo de Frete Grátis
   const [cep, setCep] = useState('');
@@ -36,18 +40,47 @@ export default function HomePage() {
 
   useEffect(() => {
     let active = true;
-    fetch('/api/auth/session', { cache: 'no-store' })
-      .then((res) => res.json())
-      .then((data) => {
+    async function loadUser() {
+      try {
+        const res = await fetch('/api/auth/session', { cache: 'no-store' });
+        const data = await res.json();
         if (active && data?.authenticated && data?.user) {
-          setSessionUser(data.user);
+          let resolvedUser: SessionUser = data.user;
+          try {
+            const profRes = await fetch('/api/user/profile', { cache: 'no-store' });
+            if (profRes.ok) {
+              const profData = await profRes.json();
+              if (profData?.profile?.name) {
+                resolvedUser = { ...resolvedUser, name: profData.profile.name };
+              }
+            }
+          } catch {}
+          setSessionUser(resolvedUser);
         }
-      })
-      .catch(() => {});
+      } catch {}
+    }
+    loadUser();
     return () => {
       active = false;
     };
   }, []);
+
+  useEffect(() => {
+    function handleClickOutside(e: MouseEvent) {
+      if (accountMenuRef.current && !accountMenuRef.current.contains(e.target as Node)) {
+        setAccountMenuOpen(false);
+      }
+    }
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
+
+  async function handleLogout() {
+    await fetch('/api/auth/logout', { method: 'POST' });
+    setSessionUser(null);
+    setAccountMenuOpen(false);
+    router.refresh();
+  }
 
   const FREE_SHIPPING_GOAL = 2500;
   const subtotal = cart.reduce((acc, item) => acc + item.product.price * item.quantity, 0);
@@ -90,12 +123,14 @@ export default function HomePage() {
   }
 
   const accountHref = sessionUser?.role === 'admin' ? '/admin' : '/perfil';
-  const accountLabel =
-    sessionUser?.role === 'admin'
-      ? 'ADMIN'
-      : sessionUser?.name
-      ? sessionUser.name.toUpperCase()
-      : '';
+
+  // Exibe apenas o primeiro nome real cadastrado (nunca o prefixo bruto do e-mail)
+  const rawName = (sessionUser?.name || '').trim();
+  const emailPrefix = (sessionUser?.email || '').split('@')[0].toLowerCase();
+  const isEmailPrefix = !rawName || rawName.toLowerCase() === emailPrefix || rawName.includes('@');
+  const firstName = isEmailPrefix ? 'MINHA CONTA' : rawName.split(/\s+/)[0].toUpperCase();
+
+  const accountLabel = sessionUser?.role === 'admin' ? 'ADMIN' : firstName;
 
   return (
     <div className="min-h-screen bg-white text-prada-black flex flex-col">
@@ -123,12 +158,36 @@ export default function HomePage() {
               <User className="w-4 h-4 stroke-[1.5]" />
             </Link>
             {sessionUser ? (
-              <Link
-                href={accountHref}
-                className="text-[10px] uppercase tracking-[0.18em] bg-black text-white border border-black px-2.5 py-1 hover:bg-neutral-800 transition-colors max-w-[130px] truncate"
-              >
-                {accountLabel}
-              </Link>
+              <div className="relative" ref={accountMenuRef}>
+                <button
+                  type="button"
+                  onClick={() => setAccountMenuOpen((prev) => !prev)}
+                  className="text-[10px] uppercase tracking-[0.18em] bg-black text-white border border-black px-3 py-1.5 hover:bg-neutral-800 transition-colors flex items-center gap-1.5"
+                >
+                  <span>{accountLabel}</span>
+                  <ChevronDown className="w-3 h-3" />
+                </button>
+
+                {accountMenuOpen && (
+                  <div className="absolute right-0 mt-2 w-48 bg-white border border-black shadow-lg z-50">
+                    <Link
+                      href={accountHref}
+                      onClick={() => setAccountMenuOpen(false)}
+                      className="block px-4 py-3 text-[10px] uppercase tracking-[0.18em] text-black hover:bg-prada-cream border-b border-prada-border"
+                    >
+                      {sessionUser.role === 'admin' ? 'Painel Admin' : 'Meu Perfil & Endereço'}
+                    </Link>
+                    <button
+                      type="button"
+                      onClick={handleLogout}
+                      className="w-full text-left px-4 py-3 text-[10px] uppercase tracking-[0.18em] text-red-700 hover:bg-prada-cream flex items-center gap-2"
+                    >
+                      <LogOut className="w-3.5 h-3.5" />
+                      <span>Encerrar Sessão</span>
+                    </button>
+                  </div>
+                )}
+              </div>
             ) : (
               <Link
                 href="/login"
