@@ -140,12 +140,12 @@ export default function HomePage() {
     <div className="min-h-screen bg-white text-black flex flex-col overflow-x-hidden">
       <header className="sticky top-0 z-30 bg-white border-b border-neutral-200">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between">
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
               onClick={() => setMenuOpen((prev) => !prev)}
               aria-label="Abrir menu"
-              className="p-1 hover:opacity-60 transition-opacity"
+              className="p-1 hover:opacity-60 transition-opacity shrink-0"
             >
               <Menu className="w-5 h-5 stroke-[1.5]" />
             </button>
@@ -184,7 +184,7 @@ export default function HomePage() {
             ) : (
               <Link
                 href="/login"
-                className="text-[10px] uppercase tracking-[0.18em] text-black hover:opacity-60 whitespace-nowrap"
+                className="text-[10px] uppercase tracking-[0.18em] text-black hover:opacity-60 whitespace-nowrap shrink-0"
               >
                 Entrar
               </Link>
@@ -193,12 +193,12 @@ export default function HomePage() {
 
           <Link
             href="/"
-            className="font-serif text-lg sm:text-xl tracking-[0.34em] uppercase text-black"
+            className="font-serif text-lg sm:text-xl tracking-[0.34em] uppercase text-black shrink-0"
           >
             BYFABIA
           </Link>
 
-          <div className="flex items-center gap-3.5">
+          <div className="flex items-center gap-3.5 shrink-0">
             <button
               type="button"
               onClick={() => setSearchOpen((prev) => !prev)}

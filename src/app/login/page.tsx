@@ -1,17 +1,38 @@
 'use client';
 
-import React, { useState } from 'react';
-import { useRouter } from 'next/navigation';
+import React, { useState, useEffect, Suspense } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 
-export default function LoginPage() {
+function LoginContent() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const [step, setStep] = useState<'buttons' | 'email' | 'otp'>('buttons');
   const [email, setEmail] = useState('');
   const [code, setCode] = useState('');
   const [lgpdAccepted, setLgpdAccepted] = useState(true);
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState('');
+
+  useEffect(() => {
+    const errParam = searchParams.get('error');
+    if (!errParam) return;
+    const errorMap: Record<string, string> = {
+      google_not_configured: 'Login com Google não configurado no servidor. Use seu e-mail.',
+      invalid_oauth_state: 'Sessão de autenticação expirada. Tente novamente.',
+      google_token_failed: 'Não foi possível validar o login com Google.',
+      google_userinfo_failed: 'Não foi possível obter os dados da sua conta Google.',
+      google_email_missing: 'Sua conta Google não retornou um e-mail válido.',
+      google_auth_error: 'Erro ao concluir login com Google. Tente novamente.',
+    };
+    setMessage(errorMap[errParam] || 'Não foi possível concluir o acesso.');
+  }, [searchParams]);
+
+  function handleGoogleLogin() {
+    setLoading(true);
+    setMessage('');
+    window.location.href = '/api/auth/google';
+  }
 
   async function handleSendCode(e: React.FormEvent) {
     e.preventDefault();
@@ -55,6 +76,7 @@ export default function LoginPage() {
       if (!res.ok) throw new Error(data.error || 'Código inválido');
 
       router.push(data.redirectTo || '/perfil');
+      router.refresh();
     } catch (err: any) {
       setMessage(err.message);
     } finally {
@@ -95,24 +117,21 @@ export default function LoginPage() {
           <>
             <button
               type="button"
-              onClick={() => setStep('email')}
-              className="w-full h-12 bg-white text-black text-[11px] sm:text-xs uppercase tracking-[0.2em] font-medium flex items-center justify-center hover:bg-neutral-200 transition-colors"
+              disabled={loading}
+              onClick={handleGoogleLogin}
+              className="w-full h-12 bg-white text-black text-[11px] sm:text-xs uppercase tracking-[0.2em] font-medium flex items-center justify-center hover:bg-neutral-200 transition-colors disabled:opacity-60"
             >
-              CONTINUAR COM GOOGLE
+              {loading ? 'REDIRECIONANDO...' : 'CONTINUAR COM GOOGLE'}
             </button>
 
             <button
               type="button"
-              onClick={() => setStep('email')}
-              className="w-full h-12 bg-black/45 backdrop-blur-xs border border-white/70 text-white text-[11px] sm:text-xs uppercase tracking-[0.2em] font-medium flex items-center justify-center hover:bg-white hover:text-black transition-colors"
-            >
-              CONTINUAR COM APPLE
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setStep('email')}
-              className="w-full h-12 bg-black/45 backdrop-blur-xs border border-white/70 text-white text-[11px] sm:text-xs uppercase tracking-[0.2em] font-medium flex items-center justify-center hover:bg-white hover:text-black transition-colors"
+              disabled={loading}
+              onClick={() => {
+                setMessage('');
+                setStep('email');
+              }}
+              className="w-full h-12 bg-black/45 backdrop-blur-xs border border-white/70 text-white text-[11px] sm:text-xs uppercase tracking-[0.2em] font-medium flex items-center justify-center hover:bg-white hover:text-black transition-colors disabled:opacity-60"
             >
               CONTINUAR COM E-MAIL
             </button>
@@ -124,6 +143,7 @@ export default function LoginPage() {
             <input
               type="email"
               required
+              autoFocus
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="SEU E-MAIL"
@@ -148,13 +168,16 @@ export default function LoginPage() {
             <button
               type="submit"
               disabled={loading}
-              className="w-full h-12 bg-white text-black text-xs uppercase tracking-[0.2em] font-medium hover:bg-neutral-200 transition-colors"
+              className="w-full h-12 bg-white text-black text-xs uppercase tracking-[0.2em] font-medium hover:bg-neutral-200 transition-colors disabled:opacity-60"
             >
               {loading ? 'ENVIANDO CÓDIGO...' : 'RECEBER CÓDIGO DE ACESSO'}
             </button>
             <button
               type="button"
-              onClick={() => setStep('buttons')}
+              onClick={() => {
+                setMessage('');
+                setStep('buttons');
+              }}
               className="text-[10px] uppercase tracking-[0.2em] text-neutral-300 hover:text-white pt-1"
             >
               VOLTAR
@@ -167,22 +190,53 @@ export default function LoginPage() {
             <input
               type="text"
               required
+              autoFocus
               maxLength={6}
+              inputMode="numeric"
               value={code}
-              onChange={(e) => setCode(e.target.value)}
+              onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))}
               placeholder="CÓDIGO DE 6 DÍGITOS"
               className="w-full h-12 px-4 bg-black/85 border border-white text-white text-center text-sm tracking-[0.35em] placeholder:text-neutral-400 focus:outline-none"
             />
             <button
               type="submit"
               disabled={loading}
-              className="w-full h-12 bg-white text-black text-xs uppercase tracking-[0.2em] font-medium hover:bg-neutral-200 transition-colors"
+              className="w-full h-12 bg-white text-black text-xs uppercase tracking-[0.2em] font-medium hover:bg-neutral-200 transition-colors disabled:opacity-60"
             >
               {loading ? 'VALIDANDO...' : 'CONFIRMAR E ENTRAR'}
             </button>
+            <div className="flex items-center justify-between pt-1">
+              <button
+                type="button"
+                disabled={loading}
+                onClick={handleSendCode}
+                className="text-[10px] uppercase tracking-[0.2em] text-neutral-300 hover:text-white"
+              >
+                REENVIAR CÓDIGO
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setCode('');
+                  setMessage('');
+                  setStep('email');
+                }}
+                className="text-[10px] uppercase tracking-[0.2em] text-neutral-300 hover:text-white"
+              >
+                TROCAR E-MAIL
+              </button>
+            </div>
           </form>
         )}
       </main>
     </div>
+  );
+}
+
+export default function LoginPage() {
+  return (
+    <Suspense fallback={<div className="min-h-[100dvh] w-full bg-neutral-900" />}>
+      <LoginContent />
+    </Suspense>
   );
 }
