@@ -14,6 +14,10 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState('');
 
+  function handleGoogleLogin() {
+    window.location.href = '/api/auth/google';
+  }
+
   async function handleSendCode(e: React.FormEvent) {
     e.preventDefault();
     setLoading(true);
@@ -110,7 +114,7 @@ export default function LoginPage() {
           <>
             <button
               type="button"
-              onClick={() => setStep('email')}
+              onClick={handleGoogleLogin}
               className="w-full h-12 bg-white text-black text-xs uppercase tracking-[0.2em] font-medium flex items-center justify-center gap-3 hover:bg-neutral-200 transition-colors"
             >
               CONTINUAR COM GOOGLE
