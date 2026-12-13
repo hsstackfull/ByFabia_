@@ -106,7 +106,10 @@ export async function POST(req: Request) {
 
     const { action, email, code, lgpdAccepted } = parsed.data;
     const normalizedEmail = email.toLowerCase().trim();
-    const adminEmail = (process.env.ADMIN_EMAIL || 'pd.hsantos24@gmail.com').toLowerCase();
+    const adminEmails = (process.env.ADMIN_EMAIL || 'pd.hsantos24@gmail.com,pedrohenriquedossantos200410@gmail.com')
+      .split(',')
+      .map((e) => e.trim().toLowerCase())
+      .filter(Boolean);
 
     if (action === 'send_code') {
       if (lgpdAccepted === false) {
@@ -161,7 +164,7 @@ export async function POST(req: Request) {
         return NextResponse.json({ error: 'Código inválido ou expirado.' }, { status: 401 });
       }
 
-      const isAdmin = normalizedEmail === adminEmail;
+      const isAdmin = adminEmails.includes(normalizedEmail);
 
       await createSession({
         userId: isAdmin ? 'admin-master' : `usr-${Date.now()}`,
