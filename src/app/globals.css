@@ -1,0 +1,18 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --bg-sand: #FAF8F5;
+  --text-espresso: #2C251E;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  background-color: var(--bg-sand);
+  color: var(--text-espresso);
+  font-feature-settings: "kern" 1, "liga" 1;
+}
