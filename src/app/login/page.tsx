@@ -125,14 +125,6 @@ export default function LoginPage() {
               onClick={() => setStep('email')}
               className="w-full h-12 bg-black/75 backdrop-blur-md border border-white/35 text-white text-xs uppercase tracking-[0.2em] font-medium flex items-center justify-center gap-3 hover:bg-white hover:text-black transition-colors"
             >
-              CONTINUAR COM APPLE
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setStep('email')}
-              className="w-full h-12 bg-transparent border border-white/35 text-white text-xs uppercase tracking-[0.2em] font-medium flex items-center justify-center gap-3 hover:border-white transition-colors"
-            >
               CONTINUAR COM E-MAIL
             </button>
           </>
