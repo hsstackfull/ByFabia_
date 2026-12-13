@@ -66,7 +66,7 @@ export default function LoginPage() {
     <div className="min-h-[100dvh] w-full bg-neutral-900 text-white relative flex flex-col justify-between overflow-x-hidden">
       <div className="fixed inset-0 z-0">
         <img
-          src="/images/login-editorial.jpg"
+          src="/images/login-editorial.jpeg"
           alt="BYFABIA Editorial"
           className="w-full h-full object-cover object-top"
         />

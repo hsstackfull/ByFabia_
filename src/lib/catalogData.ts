@@ -33,7 +33,7 @@ export const CATALOG_PRODUCTS: CrochetProduct[] = [
       'Secar na horizontal à sombra para preservar a tensão original dos pontos.',
       'Guardar dobrado em saco de algodão respirável (nunca pendurar em cabides).'
     ],
-    image: 'https://images.unsplash.com/photo-1515886657613-9f3515b0c78f?q=80&w=1200&auto=format&fit=crop'
+    image: '/images/peca-1.jpeg'
   },
   {
     id: 'bf-02',
@@ -53,7 +53,7 @@ export const CATALOG_PRODUCTS: CrochetProduct[] = [
       'Secar estendido na horizontal.',
       'Armazenar dobrado longe de luz solar direta.'
     ],
-    image: 'https://images.unsplash.com/photo-1539109136881-3be0616acf4b?q=80&w=1200&auto=format&fit=crop'
+    image: '/images/peca-2.jpeg'
   },
   {
     id: 'bf-03',
@@ -72,7 +72,7 @@ export const CATALOG_PRODUCTS: CrochetProduct[] = [
       'Não utilizar alvejantes ou secadora.',
       'Secar na horizontal à sombra.'
     ],
-    image: 'https://images.unsplash.com/photo-1509631179647-0177331693ae?q=80&w=1200&auto=format&fit=crop'
+    image: '/images/peca-3.jpeg'
   },
   {
     id: 'bf-04',
@@ -91,6 +91,6 @@ export const CATALOG_PRODUCTS: CrochetProduct[] = [
       'Secar na horizontal sem prender com pregadores.',
       'Passar apenas com vapor suave a distância.'
     ],
-    image: 'https://images.unsplash.com/photo-1496747611176-843222e1e57c?q=80&w=1200&auto=format&fit=crop'
+    image: '/images/peca-4.jpeg'
   }
 ];

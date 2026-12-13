@@ -20,7 +20,7 @@ interface SessionUser {
   name: string;
 }
 
-const HERO_IMAGE = '/images/hero-banner.jpg';
+const HERO_IMAGE = '/images/hero-banner.jpeg';
 
 export default function HomePage() {
   const router = useRouter();
