@@ -82,14 +82,7 @@ export default function CustomerProfilePage() {
           }));
         }
 
-        if (p.measurements) {
-          setMeasurements((prev) => ({
-            bust: p.measurements.bust || prev.bust,
-            waist: p.measurements.waist || prev.waist,
-            hips: p.measurements.hips || prev.hips,
-          }));
-        }
-      })
+        if (p.measurements) {\n          setMeasurements((prev) => ({\n            bust: p.measurements.bust || prev.bust,\n            waist: p.measurements.waist || prev.waist,\n            hips: p.measurements.hips || prev.hips,\n          }));\n        }\n        if (p.preferences) {\n          if (Array.isArray(p.preferences.favoriteYarns)) setFavoriteYarns(p.preferences.favoriteYarns);\n          if (Array.isArray(p.preferences.favoriteColors)) setFavoriteColors(p.preferences.favoriteColors);\n        }\n      })
       .catch(() => {});
 
     return () => {
@@ -134,8 +127,7 @@ export default function CustomerProfilePage() {
           phone: phone.trim(),
           cpf: cpf.trim(),
           notes: notes.trim(),
-          address,
-          measurements,
+          address,\n          measurements,\n          preferences: { favoriteYarns, favoriteColors },
         }),
       });
       const data = await res.json();
@@ -157,21 +149,9 @@ export default function CustomerProfilePage() {
     router.refresh();
   }
 
-  const toggleYarn = (yarn: string) => {
-    setFavoriteYarns((prev) =>
-      prev.includes(yarn) ? prev.filter((y) => y !== yarn) : [...prev, yarn]
-    );
-    setSavedNotice(true);
-    setTimeout(() => setSavedNotice(false), 2500);
-  };
+  const persistPreferences = async (nextYarns: string[], nextColors: string[]) => {\n    try {\n      await fetch('/api/user/profile', {\n        method: 'PUT',\n        headers: { 'Content-Type': 'application/json' },\n        body: JSON.stringify({\n          name: name.trim() || 'Cliente',\n          phone: phone.trim(),\n          cpf: cpf.trim(),\n          notes: notes.trim(),\n          address,\n          measurements,\n          preferences: { favoriteYarns: nextYarns, favoriteColors: nextColors },\n        }),\n      });\n    } catch {}\n  };\n\n  const toggleYarn = (yarn: string) => {\n    setFavoriteYarns((prev) => {\n      const next = prev.includes(yarn) ? prev.filter((y) => y !== yarn) : [...prev, yarn];\n      persistPreferences(next, favoriteColors);\n      return next;\n    });\n    setSavedNotice(true);\n    setTimeout(() => setSavedNotice(false), 2500);\n  };
 
-  const toggleColor = (color: string) => {
-    setFavoriteColors((prev) =>
-      prev.includes(color) ? prev.filter((c) => c !== color) : [...prev, color]
-    );
-    setSavedNotice(true);
-    setTimeout(() => setSavedNotice(false), 2500);
-  };
+  const toggleColor = (color: string) => {\n    setFavoriteColors((prev) => {\n      const next = prev.includes(color) ? prev.filter((c) => c !== color) : [...prev, color];\n      persistPreferences(favoriteYarns, next);\n      return next;\n    });\n    setSavedNotice(true);\n    setTimeout(() => setSavedNotice(false), 2500);\n  };
 
   const displayFirstName =
     name.trim() && !name.includes('@') ? name.trim().split(/\s+/)[0].toUpperCase() : 'CLIENTE';
