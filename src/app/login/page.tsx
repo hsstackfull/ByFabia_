@@ -5,96 +5,56 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { Check, X } from 'lucide-react';
 
-const TERMS_VERSION = 'v1.0-2026';
-const TERMS_STORAGE_KEY = 'byfabia_lgpd_consent_v1';
-
 function LoginContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const [step, setStep] = useState<'buttons' | 'email' | 'otp'>('buttons');
   const [email, setEmail] = useState('');
   const [code, setCode] = useState('');
-  const [lgpdAccepted, setLgpdAccepted] = useState(false);
-  const [consentError, setConsentError] = useState(false);
-  const [termsModalOpen, setTermsModalOpen] = useState(false);
+  const [acceptedTerms, setAcceptedTerms] = useState(true);
+  const [highlightTerms, setHighlightTerms] = useState(false);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [activeTab, setActiveTab] = useState<'trocas' | 'garantia' | 'lgpd'>('trocas');
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState('');
-
-  useEffect(() => {
-    try {
-      const saved = window.localStorage.getItem(TERMS_STORAGE_KEY);
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (parsed?.accepted && parsed?.version === TERMS_VERSION) {
-          setLgpdAccepted(true);
-        }
-      }
-    } catch {}
-  }, []);
 
   useEffect(() => {
     const errParam = searchParams.get('error');
     if (!errParam) return;
     const errorMap: Record<string, string> = {
-      google_not_configured: 'Login com Google não configurado no servidor. Use seu e-mail.',
-      invalid_oauth_state: 'Sessão de autenticação expirada. Tente novamente.',
+      google_not_configured: 'Login com Google indisponível no momento. Entre com seu e-mail.',
+      invalid_oauth_state: 'Sessão expirada. Tente entrar novamente.',
       google_token_failed: 'Não foi possível validar o login com Google.',
       google_userinfo_failed: 'Não foi possível obter os dados da sua conta Google.',
-      google_email_missing: 'Sua conta Google não retornou um e-mail válido.',
-      google_auth_error: 'Erro ao concluir login com Google. Tente novamente.',
+      google_email_missing: 'Sua conta Google não informou um e-mail.',
+      google_auth_error: 'Erro ao entrar com Google. Tente novamente.',
     };
     setMessage(errorMap[errParam] || 'Não foi possível concluir o acesso.');
   }, [searchParams]);
 
-  function toggleConsent(nextValue: boolean) {
-    setLgpdAccepted(nextValue);
-    if (nextValue) {
-      setConsentError(false);
-      setMessage('');
-      try {
-        window.localStorage.setItem(
-          TERMS_STORAGE_KEY,
-          JSON.stringify({
-            accepted: true,
-            version: TERMS_VERSION,
-            acceptedAt: new Date().toISOString(),
-          })
-        );
-      } catch {}
-    } else {
-      try {
-        window.localStorage.removeItem(TERMS_STORAGE_KEY);
-      } catch {}
-    }
-  }
-
-  function ensureConsent(): boolean {
-    if (lgpdAccepted) return true;
-    setConsentError(true);
-    setMessage('Marque a caixa de aceite dos Termos e LGPD para continuar.');
+  function checkTermsBeforeContinue(): boolean {
+    if (acceptedTerms) return true;
+    setHighlightTerms(true);
+    setTimeout(() => setHighlightTerms(false), 1200);
     return false;
   }
 
   function handleGoogleLogin() {
-    if (!ensureConsent()) return;
+    if (!checkTermsBeforeContinue()) return;
     setLoading(true);
     setMessage('');
-    const params = new URLSearchParams({
-      lgpdAccepted: 'true',
-      termsVersion: TERMS_VERSION,
-    });
-    window.location.href = `/api/auth/google?${params.toString()}`;
+    window.location.href = '/api/auth/google';
   }
 
-  function handleOpenEmailStep() {
-    if (!ensureConsent()) return;
+  function handleOpenEmail() {
+    if (!checkTermsBeforeContinue()) return;
     setMessage('');
     setStep('email');
   }
 
   async function handleSendCode(e: React.FormEvent) {
     e.preventDefault();
-    if (!ensureConsent()) return;
+    if (!checkTermsBeforeContinue()) return;
     setLoading(true);
     setMessage('');
 
@@ -106,8 +66,6 @@ function LoginContent() {
           action: 'send_code',
           email,
           lgpdAccepted: true,
-          termsVersion: TERMS_VERSION,
-          consentTimestamp: new Date().toISOString(),
         }),
       });
       const data = await res.json();
@@ -116,8 +74,8 @@ function LoginContent() {
       setStep('otp');
       setMessage(
         data.devHint
-          ? `Código de confirmação enviado! (Modo Teste: ${data.devHint})`
-          : 'Código de 6 dígitos enviado para seu e-mail.'
+          ? `Código enviado! (Modo Teste: ${data.devHint})`
+          : 'Enviamos um código de 6 dígitos para o seu e-mail.'
       );
     } catch (err: any) {
       setMessage(err.message);
@@ -149,53 +107,6 @@ function LoginContent() {
     }
   }
 
-  const ConsentBox = (
-    <div
-      className={`p-3 border transition-colors ${
-        consentError
-          ? 'bg-red-950/75 border-red-400'
-          : 'bg-black/65 backdrop-blur-xs border-white/30'
-      }`}
-    >
-      <div className="flex items-start gap-2.5 text-[10px] text-neutral-200 tracking-wider leading-relaxed">
-        <button
-          type="button"
-          role="checkbox"
-          aria-checked={lgpdAccepted}
-          aria-label="Aceitar Termos de Uso e Política de Privacidade"
-          onClick={() => toggleConsent(!lgpdAccepted)}
-          className={`mt-0.5 w-4 h-4 shrink-0 border flex items-center justify-center transition-colors ${
-            lgpdAccepted
-              ? 'bg-white border-white text-black'
-              : consentError
-              ? 'bg-transparent border-red-400 text-transparent'
-              : 'bg-black/60 border-white/80 text-transparent hover:border-white'
-          }`}
-        >
-          <Check className="w-3 h-3 stroke-[2.5]" />
-        </button>
-
-        <span className="select-none">
-          <button
-            type="button"
-            onClick={() => toggleConsent(!lgpdAccepted)}
-            className="text-left inline hover:text-white"
-          >
-            Li e concordo com os{' '}
-          </button>
-          <button
-            type="button"
-            onClick={() => setTermsModalOpen(true)}
-            className="underline text-white hover:opacity-80 font-medium"
-          >
-            Termos de Uso, Política de Trocas (7 dias) e Privacidade (LGPD)
-          </button>
-          .
-        </span>
-      </div>
-    </div>
-  );
-
   return (
     <div className="min-h-[100dvh] w-full bg-neutral-900 text-white relative flex flex-col justify-between overflow-x-hidden">
       <div className="fixed inset-0 z-0">
@@ -220,28 +131,26 @@ function LoginContent() {
 
       <main className="relative z-10 w-full max-w-md mx-auto px-5 sm:px-6 pb-8 sm:pb-12 flex flex-col gap-2.5">
         {message && (
-          <p className="text-[11px] tracking-[0.12em] uppercase text-center bg-black/85 border border-white/35 py-2.5 px-3">
+          <p className="text-[11px] tracking-[0.12em] uppercase text-center bg-black/80 border border-white/30 py-2.5 px-3">
             {message}
           </p>
         )}
 
         {step === 'buttons' && (
           <>
-            {ConsentBox}
-
             <button
               type="button"
               disabled={loading}
               onClick={handleGoogleLogin}
               className="w-full h-12 bg-white text-black text-[11px] sm:text-xs uppercase tracking-[0.2em] font-medium flex items-center justify-center hover:bg-neutral-200 transition-colors disabled:opacity-60"
             >
-              {loading ? 'REDIRECIONANDO...' : 'CONTINUAR COM GOOGLE'}
+              {loading ? 'CONECTANDO...' : 'CONTINUAR COM GOOGLE'}
             </button>
 
             <button
               type="button"
               disabled={loading}
-              onClick={handleOpenEmailStep}
+              onClick={handleOpenEmail}
               className="w-full h-12 bg-black/45 backdrop-blur-xs border border-white/70 text-white text-[11px] sm:text-xs uppercase tracking-[0.2em] font-medium flex items-center justify-center hover:bg-white hover:text-black transition-colors disabled:opacity-60"
             >
               CONTINUAR COM E-MAIL
@@ -257,24 +166,20 @@ function LoginContent() {
               autoFocus
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="SEU E-MAIL"
+              placeholder="DIGITE SEU E-MAIL"
               className="w-full h-12 px-4 bg-black/85 border border-white text-white text-xs tracking-[0.18em] placeholder:text-neutral-400 focus:outline-none"
             />
-
-            {ConsentBox}
-
             <button
               type="submit"
               disabled={loading}
               className="w-full h-12 bg-white text-black text-xs uppercase tracking-[0.2em] font-medium hover:bg-neutral-200 transition-colors disabled:opacity-60"
             >
-              {loading ? 'ENVIANDO CÓDIGO...' : 'RECEBER CÓDIGO DE ACESSO'}
+              {loading ? 'ENVIANDO...' : 'CONTINUAR'}
             </button>
             <button
               type="button"
               onClick={() => {
                 setMessage('');
-                setConsentError(false);
                 setStep('buttons');
               }}
               className="text-[10px] uppercase tracking-[0.2em] text-neutral-300 hover:text-white pt-1"
@@ -302,7 +207,7 @@ function LoginContent() {
               disabled={loading}
               className="w-full h-12 bg-white text-black text-xs uppercase tracking-[0.2em] font-medium hover:bg-neutral-200 transition-colors disabled:opacity-60"
             >
-              {loading ? 'VALIDANDO...' : 'CONFIRMAR E ENTRAR'}
+              {loading ? 'ENTRANDO...' : 'ENTRAR'}
             </button>
             <div className="flex items-center justify-between pt-1">
               <button
@@ -327,71 +232,138 @@ function LoginContent() {
             </div>
           </form>
         )}
+
+        <div
+          className={`flex items-center justify-center gap-2 pt-1.5 px-2 py-1.5 transition-all duration-300 ${
+            highlightTerms ? 'bg-white/20 ring-1 ring-white' : ''
+          }`}
+        >
+          <button
+            type="button"
+            role="checkbox"
+            aria-checked={acceptedTerms}
+            onClick={() => setAcceptedTerms((prev) => !prev)}
+            className={`w-4 h-4 shrink-0 border flex items-center justify-center transition-colors ${
+              acceptedTerms
+                ? 'bg-white border-white text-black'
+                : 'bg-black/40 border-white/80 text-transparent hover:border-white'
+            }`}
+          >
+            <Check className="w-3 h-3 stroke-[2.5]" />
+          </button>
+
+          <p className="text-[10px] text-neutral-200 tracking-wider leading-snug">
+            <button
+              type="button"
+              onClick={() => setAcceptedTerms((prev) => !prev)}
+              className="hover:text-white"
+            >
+              Concordo com os{' '}
+            </button>
+            <button
+              type="button"
+              onClick={() => setDrawerOpen(true)}
+              className="underline text-white hover:opacity-80 font-medium"
+            >
+              Termos, Trocas e Privacidade (LGPD)
+            </button>
+          </p>
+        </div>
       </main>
 
-      {termsModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
-          <div className="bg-white text-black border border-black w-full max-w-lg max-h-[85dvh] flex flex-col justify-between">
+      {drawerOpen && (
+        <div
+          onClick={() => setDrawerOpen(false)}
+          className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-end sm:items-center justify-center"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white text-black w-full max-w-md border-t sm:border border-black flex flex-col"
+          >
             <div className="px-5 py-4 border-b border-neutral-200 flex items-center justify-between">
-              <h2 className="font-serif text-sm sm:text-base tracking-[0.2em] uppercase">
-                TERMOS, TROCAS & LGPD
-              </h2>
+              <span className="font-serif text-xs tracking-[0.24em] uppercase">
+                POLÍTICAS BYFABIA
+              </span>
               <button
                 type="button"
-                onClick={() => setTermsModalOpen(false)}
-                aria-label="Fechar termos"
+                onClick={() => setDrawerOpen(false)}
                 className="p-1 hover:opacity-60"
               >
-                <X className="w-5 h-5" />
+                <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="p-5 overflow-y-auto space-y-4 text-xs leading-relaxed text-neutral-700">
-              <div>
-                <h3 className="text-[10px] uppercase tracking-[0.18em] font-semibold text-black mb-1">
-                  1. TROCAS E DEVOLUÇÕES (7 DIAS ÚTEIS)
-                </h3>
-                <p>
-                  Prazo legal de até 7 (sete) dias úteis após o recebimento para troca ou devolução por arrependimento, com a peça intacta, sem uso e acompanhada do Passaporte Digital e etiqueta original.
-                </p>
-              </div>
-
-              <div className="bg-[#FAF9F6] border border-neutral-200 p-3.5">
-                <h3 className="text-[10px] uppercase tracking-[0.18em] font-semibold text-black mb-1">
-                  2. EXCLUSÕES DE GARANTIA
-                </h3>
-                <p>
-                  A garantia não cobre mau uso (fios puxados), má lavagem (máquina, secadora, água quente ou alvejante) nem manchas por perfumes, cosméticos ou produtos químicos.
-                </p>
-              </div>
-
-              <div>
-                <h3 className="text-[10px] uppercase tracking-[0.18em] font-semibold text-black mb-1">
-                  3. PRIVACIDADE E DADOS (LGPD — LEI Nº 13.709/2018)
-                </h3>
-                <p>
-                  Seus dados, endereço e medidas corporais são utilizados exclusivamente para confecção artesanal sob medida, emissão de NF-e e entrega segurada.
-                </p>
-              </div>
+            <div className="grid grid-cols-3 border-b border-neutral-200 text-[10px] uppercase tracking-[0.16em]">
+              <button
+                type="button"
+                onClick={() => setActiveTab('trocas')}
+                className={`py-3 text-center transition-colors ${
+                  activeTab === 'trocas'
+                    ? 'bg-black text-white font-medium'
+                    : 'bg-neutral-50 text-neutral-600 hover:text-black'
+                }`}
+              >
+                TROCAS 7 DIAS
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab('garantia')}
+                className={`py-3 text-center border-x border-neutral-200 transition-colors ${
+                  activeTab === 'garantia'
+                    ? 'bg-black text-white font-medium'
+                    : 'bg-neutral-50 text-neutral-600 hover:text-black'
+                }`}
+              >
+                GARANTIA
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab('lgpd')}
+                className={`py-3 text-center transition-colors ${
+                  activeTab === 'lgpd'
+                    ? 'bg-black text-white font-medium'
+                    : 'bg-neutral-50 text-neutral-600 hover:text-black'
+                }`}
+              >
+                LGPD
+              </button>
             </div>
 
-            <div className="p-4 border-t border-neutral-200 flex flex-col sm:flex-row gap-2.5">
+            <div className="p-5 text-xs text-neutral-700 leading-relaxed min-h-[135px]">
+              {activeTab === 'trocas' && (
+                <p>
+                  Você tem até <strong className="text-black">7 dias úteis</strong> após o recebimento para solicitar troca ou devolução gratuita, com a peça sem uso, etiqueta original e Passaporte Digital.
+                </p>
+              )}
+              {activeTab === 'garantia' && (
+                <p>
+                  Peças artesanais requerem cuidado delicado: a garantia não cobre fios puxados por mau uso, lavagem em máquina/secadora ou manchas por perfumes e produtos químicos.
+                </p>
+              )}
+              {activeTab === 'lgpd' && (
+                <p>
+                  Seus dados, endereço e medidas são protegidos pela <strong className="text-black">Lei nº 13.709/2018 (LGPD)</strong> e usados apenas para confecção sob medida, NF-e e entrega segurada.
+                </p>
+              )}
+            </div>
+
+            <div className="p-4 border-t border-neutral-200 flex gap-2">
               <button
                 type="button"
                 onClick={() => {
-                  toggleConsent(true);
-                  setTermsModalOpen(false);
+                  setAcceptedTerms(true);
+                  setDrawerOpen(false);
                 }}
                 className="flex-1 h-11 bg-black text-white text-[11px] uppercase tracking-[0.2em] font-medium hover:bg-neutral-800 transition-colors"
               >
-                LI E CONCORDO
+                CONCORDAR E CONTINUAR
               </button>
               <Link
                 href="/legal"
                 target="_blank"
-                className="h-11 px-4 border border-black text-black text-[10px] uppercase tracking-[0.18em] flex items-center justify-center hover:bg-neutral-100 transition-colors"
+                className="h-11 px-4 border border-black text-black text-[10px] uppercase tracking-[0.18em] flex items-center justify-center hover:bg-neutral-100"
               >
-                PÁGINA COMPLETA
+                VER TUDO
               </Link>
             </div>
           </div>
