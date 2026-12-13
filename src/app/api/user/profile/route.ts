@@ -3,6 +3,8 @@ import { cookies } from 'next/headers';
 import { connectDB } from '@/lib/mongodb';
 import User from '@/models/User';
 
+const UserModel = User as any;
+
 async function getAuthenticatedEmail(): Promise<string | null> {
   const cookieStore = cookies();
   const raw =
@@ -35,7 +37,7 @@ export async function GET() {
     }
 
     await connectDB();
-    const user: any = await User.findOne({ email }).lean();
+    const user: any = await UserModel.findOne({ email }).lean();
 
     if (!user) {
       return NextResponse.json({
@@ -100,7 +102,7 @@ export async function PUT(req: NextRequest) {
 
     await connectDB();
 
-    const updated: any = await User.findOneAndUpdate(
+    const updated: any = await UserModel.findOneAndUpdate(
       { email },
       {
         $set: {
