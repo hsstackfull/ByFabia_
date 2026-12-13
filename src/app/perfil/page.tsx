@@ -82,7 +82,19 @@ export default function CustomerProfilePage() {
           }));
         }
 
-        if (p.measurements) {\n          setMeasurements((prev) => ({\n            bust: p.measurements.bust || prev.bust,\n            waist: p.measurements.waist || prev.waist,\n            hips: p.measurements.hips || prev.hips,\n          }));\n        }\n        if (p.preferences) {\n          if (Array.isArray(p.preferences.favoriteYarns)) setFavoriteYarns(p.preferences.favoriteYarns);\n          if (Array.isArray(p.preferences.favoriteColors)) setFavoriteColors(p.preferences.favoriteColors);\n        }\n      })
+        if (p.measurements) {
+          setMeasurements((prev) => ({
+            bust: p.measurements.bust || prev.bust,
+            waist: p.measurements.waist || prev.waist,
+            hips: p.measurements.hips || prev.hips,
+          }));
+        }
+
+        if (p.preferences) {
+          if (Array.isArray(p.preferences.favoriteYarns)) setFavoriteYarns(p.preferences.favoriteYarns);
+          if (Array.isArray(p.preferences.favoriteColors)) setFavoriteColors(p.preferences.favoriteColors);
+        }
+      })
       .catch(() => {});
 
     return () => {
@@ -127,7 +139,9 @@ export default function CustomerProfilePage() {
           phone: phone.trim(),
           cpf: cpf.trim(),
           notes: notes.trim(),
-          address,\n          measurements,\n          preferences: { favoriteYarns, favoriteColors },
+          address,
+          measurements,
+          preferences: { favoriteYarns, favoriteColors },
         }),
       });
       const data = await res.json();
@@ -149,21 +163,53 @@ export default function CustomerProfilePage() {
     router.refresh();
   }
 
-  const persistPreferences = async (nextYarns: string[], nextColors: string[]) => {\n    try {\n      await fetch('/api/user/profile', {\n        method: 'PUT',\n        headers: { 'Content-Type': 'application/json' },\n        body: JSON.stringify({\n          name: name.trim() || 'Cliente',\n          phone: phone.trim(),\n          cpf: cpf.trim(),\n          notes: notes.trim(),\n          address,\n          measurements,\n          preferences: { favoriteYarns: nextYarns, favoriteColors: nextColors },\n        }),\n      });\n    } catch {}\n  };\n\n  const toggleYarn = (yarn: string) => {\n    setFavoriteYarns((prev) => {\n      const next = prev.includes(yarn) ? prev.filter((y) => y !== yarn) : [...prev, yarn];\n      persistPreferences(next, favoriteColors);\n      return next;\n    });\n    setSavedNotice(true);\n    setTimeout(() => setSavedNotice(false), 2500);\n  };
+  const persistPreferences = async (nextYarns: string[], nextColors: string[]) => {
+    try {
+      await fetch('/api/user/profile', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: name.trim() || 'Cliente',
+          phone: phone.trim(),
+          cpf: cpf.trim(),
+          notes: notes.trim(),
+          address,
+          measurements,
+          preferences: { favoriteYarns: nextYarns, favoriteColors: nextColors },
+        }),
+      });
+    } catch {}
+  };
 
-  const toggleColor = (color: string) => {\n    setFavoriteColors((prev) => {\n      const next = prev.includes(color) ? prev.filter((c) => c !== color) : [...prev, color];\n      persistPreferences(favoriteYarns, next);\n      return next;\n    });\n    setSavedNotice(true);\n    setTimeout(() => setSavedNotice(false), 2500);\n  };
+  const toggleYarn = (yarn: string) => {
+    setFavoriteYarns((prev) => {
+      const next = prev.includes(yarn) ? prev.filter((y) => y !== yarn) : [...prev, yarn];
+      persistPreferences(next, favoriteColors);
+      return next;
+    });
+    setSavedNotice(true);
+    setTimeout(() => setSavedNotice(false), 2500);
+  };
+
+  const toggleColor = (color: string) => {
+    setFavoriteColors((prev) => {
+      const next = prev.includes(color) ? prev.filter((c) => c !== color) : [...prev, color];
+      persistPreferences(favoriteYarns, next);
+      return next;
+    });
+    setSavedNotice(true);
+    setTimeout(() => setSavedNotice(false), 2500);
+  };
 
   const displayFirstName =
     name.trim() && !name.includes('@') ? name.trim().split(/\s+/)[0].toUpperCase() : 'CLIENTE';
 
   return (
     <div className="min-h-screen bg-prada-cream text-prada-black flex flex-col">
-      {/* Faixa Superior */}
       <div className="bg-black text-white text-[10px] tracking-[0.22em] uppercase text-center py-2 px-4">
         ATELIÊ PRIVADO BYFABIA • CADASTRO, MEDIDAS & ACOMPANHAMENTO DE PEÇAS
       </div>
 
-      {/* Header */}
       <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-prada-border px-4 md:px-8 h-16 flex items-center justify-between gap-4">
         <div className="flex items-center gap-4">
           <Link href="/" className="font-serif text-xl tracking-[0.3em] uppercase">
@@ -193,7 +239,6 @@ export default function CustomerProfilePage() {
       </header>
 
       <main className="max-w-5xl w-full mx-auto px-4 md:px-8 py-10 space-y-8 flex-1">
-        {/* Resumo Editorial do Cliente */}
         <section className="bg-white border border-prada-border p-6 md:p-8 flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div>
             <p className="text-[10px] uppercase tracking-[0.24em] text-prada-graphite">
@@ -218,7 +263,6 @@ export default function CustomerProfilePage() {
           </div>
         </section>
 
-        {/* Formulário Completo: Nome, Informações & Endereço */}
         <form onSubmit={handleSaveProfile} className="bg-white border border-prada-border p-6 md:p-8 space-y-6">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between border-b border-prada-border pb-4 gap-3">
             <div>
@@ -243,7 +287,6 @@ export default function CustomerProfilePage() {
             )}
           </div>
 
-          {/* Dados Pessoais */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
             <div className="md:col-span-2">
               <label className="block text-[10px] uppercase tracking-[0.18em] text-prada-graphite mb-1.5">
@@ -299,7 +342,6 @@ export default function CustomerProfilePage() {
             </div>
           </div>
 
-          {/* Endereço */}
           <div className="pt-4 border-t border-prada-border">
             <div className="flex items-center justify-between mb-3">
               <h3 className="text-[10px] uppercase tracking-[0.2em] font-medium flex items-center gap-2">
@@ -408,7 +450,6 @@ export default function CustomerProfilePage() {
             </div>
           </div>
 
-          {/* Medidas Sob Medida + Botão Salvar */}
           <div className="pt-4 border-t border-prada-border flex flex-col md:flex-row md:items-end justify-between gap-6">
             <div className="flex-1">
               <h3 className="text-[10px] uppercase tracking-[0.2em] font-medium flex items-center gap-2 mb-3">
@@ -461,7 +502,6 @@ export default function CustomerProfilePage() {
           </div>
         </form>
 
-        {/* Linha do Tempo da Confecção Artesanal */}
         <section className="bg-white border border-prada-border p-6 md:p-8">
           <div className="flex flex-col md:flex-row md:items-center justify-between border-b border-prada-border pb-4 mb-6 gap-2">
             <div>
@@ -512,7 +552,6 @@ export default function CustomerProfilePage() {
           </div>
         </section>
 
-        {/* Gostos e Preferências de Curadoria */}
         <section className="bg-white border border-prada-border p-6 md:p-8 space-y-6">
           <div className="flex items-center justify-between border-b border-prada-border pb-4">
             <h2 className="text-xs uppercase tracking-[0.22em] font-medium flex items-center gap-2">
@@ -581,7 +620,6 @@ export default function CustomerProfilePage() {
         </section>
       </main>
 
-      {/* Modal de Passaporte Digital / NF-e */}
       {activeDocModal && (
         <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
           <div className="bg-white border border-black max-w-md w-full p-6 relative space-y-4">
