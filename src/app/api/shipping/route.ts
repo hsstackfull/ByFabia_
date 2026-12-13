@@ -1,7 +1,9 @@
 import { NextResponse } from 'next/server';
+import type { Model } from 'mongoose';
+import { connectDB } from '@/lib/mongodb';
+import StoreSettingsModel from '@/models/StoreSettings';
 
-// Regra configurável de Frete Grátis BYFABIA
-const FREE_SHIPPING_THRESHOLD = 2500; // R$ 2.500,00
+const StoreSettings = StoreSettingsModel as unknown as Model<any>;
 
 export async function POST(req: Request) {
   try {
@@ -12,10 +14,20 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'CEP inválido. Informe 8 dígitos.' }, { status: 400 });
     }
 
-    const qualifiesForFree = subtotal >= FREE_SHIPPING_THRESHOLD || Boolean(hasFreeShippingItem);
-    const remainingForFree = Math.max(0, FREE_SHIPPING_THRESHOLD - subtotal);
+    let threshold = 2500;
+    try {
+      const conn = await connectDB();
+      if (conn) {
+        const settings: any = await StoreSettings.findOne({ key: 'default' }).lean();
+        if (typeof settings?.freeShippingMin === 'number') {
+          threshold = settings.freeShippingMin;
+        }
+      }
+    } catch {}
 
-    // Cálculo baseado na faixa de CEP (integrável com API Mercado Envios)
+    const qualifiesForFree = subtotal >= threshold || Boolean(hasFreeShippingItem);
+    const remainingForFree = Math.max(0, threshold - subtotal);
+
     const isSoutheast = ['0', '1', '2', '3'].includes(cleanCep[0]);
     const standardCost = isSoutheast ? 48 : 85;
     const estimatedDays = isSoutheast ? 3 : 7;
@@ -25,7 +37,7 @@ export async function POST(req: Request) {
       isFreeShipping: qualifiesForFree,
       shippingCost: qualifiesForFree ? 0 : standardCost,
       remainingForFree,
-      threshold: FREE_SHIPPING_THRESHOLD,
+      threshold,
       estimatedDeliveryDays: estimatedDays,
       carrier: 'Mercado Envios / Entrega Segurada Ateliê',
     });

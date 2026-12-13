@@ -40,6 +40,29 @@ export default function HomePage() {
   const [cep, setCep] = useState('');
   const [shippingInfo, setShippingInfo] = useState<any>(null);
   const [checkingShipping, setCheckingShipping] = useState(false);
+  const [storeProducts, setStoreProducts] = useState<CrochetProduct[]>(CATALOG_PRODUCTS);
+  const [freeShippingGoal, setFreeShippingGoal] = useState(2500);
+
+  useEffect(() => {
+    let active = true;
+    async function loadStoreCatalog() {
+      try {
+        const res = await fetch('/api/products', { cache: 'no-store' });
+        if (!res.ok) return;
+        const data = await res.json();
+        if (active && Array.isArray(data.products) && data.products.length > 0) {
+          setStoreProducts(data.products);
+        }
+        if (active && typeof data.freeShippingMin === 'number') {
+          setFreeShippingGoal(data.freeShippingMin);
+        }
+      } catch {}
+    }
+    loadStoreCatalog();
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -69,6 +92,27 @@ export default function HomePage() {
   }, []);
 
   useEffect(() => {
+    let active = true;
+    async function loadStoreCatalog() {
+      try {
+        const res = await fetch('/api/products', { cache: 'no-store' });
+        if (!res.ok) return;
+        const data = await res.json();
+        if (active && Array.isArray(data.products) && data.products.length > 0) {
+          setStoreProducts(data.products);
+        }
+        if (active && typeof data.freeShippingMin === 'number') {
+          setFreeShippingGoal(data.freeShippingMin);
+        }
+      } catch {}
+    }
+    loadStoreCatalog();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
     function handleClickOutside(e: MouseEvent) {
       if (accountMenuRef.current && !accountMenuRef.current.contains(e.target as Node)) {
         setAccountMenuOpen(false);
@@ -85,19 +129,19 @@ export default function HomePage() {
     router.refresh();
   }
 
-  const FREE_SHIPPING_GOAL = 2500;
+  const FREE_SHIPPING_GOAL = freeShippingGoal;
   const subtotal = cart.reduce((acc, item) => acc + item.product.price * item.quantity, 0);
   const hasFreeItem = cart.some((item) => item.product.freeShipping);
   const unlockedFreeShipping = subtotal >= FREE_SHIPPING_GOAL || hasFreeItem;
   const missingForFree = Math.max(0, FREE_SHIPPING_GOAL - subtotal);
 
   const filteredProducts = searchQuery.trim()
-    ? CATALOG_PRODUCTS.filter(
+    ? storeProducts.filter(
         (p) =>
           p.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
           p.yarn.toLowerCase().includes(searchQuery.toLowerCase())
       )
-    : CATALOG_PRODUCTS;
+    : storeProducts;
 
   function addToCart(product: CrochetProduct) {
     setCart((prev) => [
