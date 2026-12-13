@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { CATALOG_PRODUCTS, CrochetProduct } from '@/lib/catalogData';
 import { ShoppingBag, Search, User, Heart, X, ShieldCheck, Sparkles, Truck } from 'lucide-react';
@@ -13,6 +13,12 @@ interface CartItem {
   customMeasurements?: { bust: string; waist: string; hips: string };
 }
 
+interface SessionUser {
+  email: string;
+  role: 'admin' | 'customer';
+  name: string;
+}
+
 export default function HomePage() {
   const [cartOpen, setCartOpen] = useState(false);
   const [cart, setCart] = useState<CartItem[]>([]);
@@ -21,11 +27,27 @@ export default function HomePage() {
   const [selectedSize, setSelectedSize] = useState('M');
   const [selectedColor, setSelectedColor] = useState('Cru Natural');
   const [customMeasures, setCustomMeasures] = useState({ bust: '', waist: '', hips: '' });
+  const [sessionUser, setSessionUser] = useState<SessionUser | null>(null);
 
   // Cálculo de Frete Grátis
   const [cep, setCep] = useState('');
   const [shippingInfo, setShippingInfo] = useState<any>(null);
   const [checkingShipping, setCheckingShipping] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    fetch('/api/auth/session', { cache: 'no-store' })
+      .then((res) => res.json())
+      .then((data) => {
+        if (active && data?.authenticated && data?.user) {
+          setSessionUser(data.user);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const FREE_SHIPPING_GOAL = 2500;
   const subtotal = cart.reduce((acc, item) => acc + item.product.price * item.quantity, 0);
@@ -67,6 +89,14 @@ export default function HomePage() {
     }
   }
 
+  const accountHref = sessionUser?.role === 'admin' ? '/admin' : '/perfil';
+  const accountLabel =
+    sessionUser?.role === 'admin'
+      ? 'ADMIN'
+      : sessionUser?.name
+      ? sessionUser.name.toUpperCase()
+      : '';
+
   return (
     <div className="min-h-screen bg-white text-prada-black flex flex-col">
       {/* Barra Superior Minimalista */}
@@ -89,12 +119,24 @@ export default function HomePage() {
           </Link>
 
           <div className="flex items-center gap-4 md:gap-5">
-            <Link href="/perfil" title="Área do Cliente" className="hover:opacity-60">
+            <Link href={accountHref} title="Área do Cliente" className="hover:opacity-60">
               <User className="w-4 h-4 stroke-[1.5]" />
             </Link>
-            <Link href="/login" className="text-[10px] uppercase tracking-[0.18em] border border-black px-2.5 py-1 hover:bg-black hover:text-white transition-colors">
-              Entrar
-            </Link>
+            {sessionUser ? (
+              <Link
+                href={accountHref}
+                className="text-[10px] uppercase tracking-[0.18em] bg-black text-white border border-black px-2.5 py-1 hover:bg-neutral-800 transition-colors max-w-[130px] truncate"
+              >
+                {accountLabel}
+              </Link>
+            ) : (
+              <Link
+                href="/login"
+                className="text-[10px] uppercase tracking-[0.18em] border border-black px-2.5 py-1 hover:bg-black hover:text-white transition-colors"
+              >
+                Entrar
+              </Link>
+            )}
             <button onClick={() => setCartOpen(true)} className="relative hover:opacity-60">
               <ShoppingBag className="w-4 h-4 stroke-[1.5]" />
               {cart.length > 0 && (
