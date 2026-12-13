@@ -1,9 +1,12 @@
 import { NextResponse } from 'next/server';
 import nodemailer from 'nodemailer';
+import type { Model } from 'mongoose';
 import { z } from 'zod';
 import { createSession } from '@/lib/auth';
 import { connectDB } from '@/lib/mongodb';
-import User from '@/models/User';
+import UserModel from '@/models/User';
+
+const User = UserModel as unknown as Model<any>;
 
 const requestSchema = z.object({
   action: z.enum(['send_code', 'verify_code']),
@@ -42,12 +45,15 @@ async function persistOtp(email: string, code: string, expiresAt: Date) {
     await User.findOneAndUpdate(
       { email },
       {
+        $setOnInsert: {
+          name: email.split('@')[0] || 'Cliente',
+        },
         $set: {
           email,
           twoFactorCode: code,
           twoFactorExpires: expiresAt,
-          lgpdAccepted: true,
-          lgpdAcceptedAt: new Date(),
+          'lgpdConsent.accepted': true,
+          'lgpdConsent.acceptedAt': new Date(),
         },
       },
       { upsert: true, new: true }
