@@ -20,8 +20,7 @@ interface SessionUser {
   name: string;
 }
 
-const HERO_IMAGE =
-  'https://images.unsplash.com/photo-1515886657613-9f3515b0c78f?q=80&w=2000&auto=format&fit=crop';
+const HERO_IMAGE = '/images/hero-banner.jpg';
 
 export default function HomePage() {
   const router = useRouter();
@@ -251,7 +250,7 @@ export default function HomePage() {
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Buscar peça ou fio (ex: Vestido, Algodão Egípcio)..."
+                placeholder="Buscar peça ou fio..."
                 className="flex-1 h-10 px-3 border border-neutral-300 text-xs focus:border-black focus:outline-none"
               />
               <button
@@ -273,7 +272,7 @@ export default function HomePage() {
         <img
           src={HERO_IMAGE}
           alt="Coleção Ateliê Nº 01 BYFABIA"
-          className="w-full h-full object-cover object-top brightness-90"
+          className="w-full h-full object-cover object-top"
         />
         <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/15 to-transparent" />
         <div className="absolute bottom-7 left-5 right-5 sm:bottom-10 sm:left-8 sm:right-8">
