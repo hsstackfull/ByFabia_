@@ -13,6 +13,18 @@ const StoreSettings = StoreSettingsModel as unknown as Model<any>;
 
 export const dynamic = 'force-dynamic';
 
+const DEFAULT_COLLECTIONS = ['Coleção Ateliê Nº 01', 'Edição Editorial', 'Sob Medida Exclusivo'];
+const DEFAULT_CATEGORIES = ['Vestido', 'Conjunto', 'Top', 'Saia', 'Cardigã', 'Acessório'];
+
+function inferCategory(name: string): string {
+  const n = name.toLowerCase();
+  if (n.includes('conjunto')) return 'Conjunto';
+  if (n.includes('top') || n.includes('blusa')) return 'Top';
+  if (n.includes('saia')) return 'Saia';
+  if (n.includes('cardig')) return 'Cardigã';
+  return 'Vestido';
+}
+
 export async function GET() {
   const session = await getSession();
   if (!session || session.role !== 'admin') {
@@ -28,6 +40,8 @@ export async function GET() {
         key: 'default',
         freeShippingMin: 2500,
         defaultCraftingDays: 14,
+        collections: DEFAULT_COLLECTIONS,
+        categories: DEFAULT_CATEGORIES,
       });
     }
 
@@ -37,6 +51,7 @@ export async function GET() {
         slug: p.slug,
         name: p.name,
         collectionName: p.collection,
+        category: inferCategory(p.name),
         yarnComposition: p.yarn,
         craftingDays: p.craftingDays,
         price: p.price,
@@ -58,13 +73,14 @@ export async function GET() {
       slug: p.slug,
       name: p.name,
       collection: p.collectionName || 'Coleção Ateliê Nº 01',
+      category: p.category || inferCategory(p.name || ''),
       yarn: p.yarnComposition,
       craftingDays: p.craftingDays || 12,
       price: Number(p.price || 0),
       freeShipping: Boolean(p.freeShippingEligible),
       colors: p.colors || ['Cru Natural', 'Preto Profundo'],
       sizes: p.sizes || ['PP', 'P', 'M', 'G', 'SOB MEDIDA'],
-      description: 'Peça artesanal exclusiva BYFABIA.',
+      description: p.description || 'Peça artesanal exclusiva BYFABIA.',
       careGuide: [p.careInstructions || 'Lavar à mão com sabão neutro.'],
       image: Array.isArray(p.images) && p.images[0] ? p.images[0] : '/images/peca-1.jpeg',
     }));
@@ -103,6 +119,14 @@ export async function GET() {
       settings: {
         freeShippingMin: Number(settings.freeShippingMin ?? 2500),
         defaultCraftingDays: Number(settings.defaultCraftingDays ?? 14),
+        collections:
+          Array.isArray(settings.collections) && settings.collections.length
+            ? settings.collections
+            : DEFAULT_COLLECTIONS,
+        categories:
+          Array.isArray(settings.categories) && settings.categories.length
+            ? settings.categories
+            : DEFAULT_CATEGORIES,
         lastMercadoLivreSync: settings.lastMercadoLivreSync || null,
       },
     });

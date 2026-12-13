@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import Link from 'next/link';
 import { CrochetProduct } from '@/lib/catalogData';
 import {
@@ -15,6 +15,11 @@ import {
   Trash2,
   CheckCircle2,
   Truck,
+  Pencil,
+  Upload,
+  FolderPlus,
+  Tag,
+  X,
 } from 'lucide-react';
 
 type AdminTab = 'overview' | 'orders' | 'catalog' | 'settings';
@@ -39,6 +44,8 @@ interface AdminOrder {
   customOrder: boolean;
 }
 
+type AdminProduct = CrochetProduct & { category?: string };
+
 const STAGES: OrderStage[] = [
   'SELECAO_FIOS',
   'EM_CONFECCAO',
@@ -55,30 +62,87 @@ const STAGE_LABELS: Record<OrderStage, string> = {
   ENTREGUE: 'Entregue',
 };
 
-const LOCAL_IMAGES = [
-  { label: 'Peça 01 (Vestido)', value: '/images/peca-1.jpeg' },
-  { label: 'Peça 02 (Conjunto)', value: '/images/peca-2.jpeg' },
-  { label: 'Peça 03 (Top)', value: '/images/peca-3.jpeg' },
-  { label: 'Peça 04 (Saia)', value: '/images/peca-4.jpeg' },
+const PRESET_IMAGES = [
+  { label: 'Foto Acervo 01', value: '/images/peca-1.jpeg' },
+  { label: 'Foto Acervo 02', value: '/images/peca-2.jpeg' },
+  { label: 'Foto Acervo 03', value: '/images/peca-3.jpeg' },
+  { label: 'Foto Acervo 04', value: '/images/peca-4.jpeg' },
 ];
+
+async function compressImageFile(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('Falha ao ler imagem.'));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('Formato de imagem inválido.'));
+      img.onload = () => {
+        const maxWidth = 900;
+        const scale = img.width > maxWidth ? maxWidth / img.width : 1;
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.round(img.width * scale);
+        canvas.height = Math.round(img.height * scale);
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          resolve(String(reader.result));
+          return;
+        }
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        resolve(canvas.toDataURL('image/jpeg', 0.82));
+      };
+      img.src = String(reader.result);
+    };
+    reader.readAsDataURL(file);
+  });
+}
 
 export default function AdminDashboardPage() {
   const [activeTab, setActiveTab] = useState<AdminTab>('overview');
   const [loadingData, setLoadingData] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [products, setProducts] = useState<CrochetProduct[]>([]);
+  const [products, setProducts] = useState<AdminProduct[]>([]);
   const [orders, setOrders] = useState<AdminOrder[]>([]);
   const [totalRevenue, setTotalRevenue] = useState(0);
 
+  // Catálogos (Coleções) e Opções (Vestido, Conjunto, etc.)
+  const [collections, setCollections] = useState<string[]>([
+    'Coleção Ateliê Nº 01',
+    'Edição Editorial',
+    'Sob Medida Exclusivo',
+  ]);
+  const [categories, setCategories] = useState<string[]>([
+    'Vestido',
+    'Conjunto',
+    'Top',
+    'Saia',
+    'Cardigã',
+    'Acessório',
+  ]);
+  const [newCollectionName, setNewCollectionName] = useState('');
+  const [newCategoryName, setNewCategoryName] = useState('');
+
+  // Filtros
   const [orderSearch, setOrderSearch] = useState('');
   const [stageFilter, setStageFilter] = useState<'TODAS' | OrderStage>('TODAS');
   const [catalogSearch, setCatalogSearch] = useState('');
+  const [catalogCategoryFilter, setCatalogCategoryFilter] = useState('TODAS');
 
+  // Cadastro de Nova Peça
   const [newPieceName, setNewPieceName] = useState('');
+  const [newPieceCollection, setNewPieceCollection] = useState('Coleção Ateliê Nº 01');
+  const [newPieceCategory, setNewPieceCategory] = useState('Vestido');
   const [newPieceYarn, setNewPieceYarn] = useState('');
   const [newPiecePrice, setNewPiecePrice] = useState('');
+  const [newPieceDays, setNewPieceDays] = useState('14');
   const [newPieceImage, setNewPieceImage] = useState('/images/peca-1.jpeg');
+  const [newPieceDescription, setNewPieceDescription] = useState('');
+  const newFileInputRef = useRef<HTMLInputElement | null>(null);
 
+  // Edição de Peça Existente
+  const [editingProduct, setEditingProduct] = useState<AdminProduct | null>(null);
+  const editFileInputRef = useRef<HTMLInputElement | null>(null);
+
+  // Regras
   const [freeShippingMin, setFreeShippingMin] = useState(2500);
   const [defaultCraftingDays, setDefaultCraftingDays] = useState(14);
   const [mlSyncStatus, setMlSyncStatus] = useState('Pronto para sincronizar');
@@ -88,7 +152,7 @@ export default function AdminDashboardPage() {
     setFeedbackBanner(msg);
     setTimeout(() => {
       setFeedbackBanner((curr) => (curr === msg ? '' : curr));
-    }, 3200);
+    }, 3400);
   }
 
   async function loadDatabaseData() {
@@ -101,9 +165,21 @@ export default function AdminDashboardPage() {
       setProducts(data.products || []);
       setOrders(data.orders || []);
       setTotalRevenue(Number(data.totalRevenue || 0));
+
       if (data.settings) {
         setFreeShippingMin(Number(data.settings.freeShippingMin ?? 2500));
-        setDefaultCraftingDays(Number(data.settings.defaultCraftingDays ?? 14));
+        const defDays = Number(data.settings.defaultCraftingDays ?? 14);
+        setDefaultCraftingDays(defDays);
+        setNewPieceDays(String(defDays));
+
+        if (Array.isArray(data.settings.collections) && data.settings.collections.length) {
+          setCollections(data.settings.collections);
+          setNewPieceCollection(data.settings.collections[0]);
+        }
+        if (Array.isArray(data.settings.categories) && data.settings.categories.length) {
+          setCategories(data.settings.categories);
+          setNewPieceCategory(data.settings.categories[0]);
+        }
         if (data.settings.lastMercadoLivreSync) {
           const dt = new Date(data.settings.lastMercadoLivreSync);
           setMlSyncStatus(`Última sincronização: ${dt.toLocaleString('pt-BR')}`);
@@ -139,15 +215,136 @@ export default function AdminDashboardPage() {
   }, [orders, stageFilter, orderSearch]);
 
   const filteredProducts = useMemo(() => {
-    const q = catalogSearch.trim().toLowerCase();
-    if (!q) return products;
-    return products.filter(
-      (p) =>
+    return products.filter((p) => {
+      const matchesCat =
+        catalogCategoryFilter === 'TODAS' ||
+        (p.category || 'Vestido').toLowerCase() === catalogCategoryFilter.toLowerCase();
+      const q = catalogSearch.trim().toLowerCase();
+      const matchesQuery =
+        !q ||
         p.name.toLowerCase().includes(q) ||
         p.yarn.toLowerCase().includes(q) ||
-        p.collection.toLowerCase().includes(q)
-    );
-  }, [products, catalogSearch]);
+        p.collection.toLowerCase().includes(q) ||
+        (p.category || '').toLowerCase().includes(q);
+      return matchesCat && matchesQuery;
+    });
+  }, [products, catalogSearch, catalogCategoryFilter]);
+
+  async function handleSelectNewImageFile(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const compressed = await compressImageFile(file);
+      setNewPieceImage(compressed);
+      notify('Imagem carregada e pronta para publicar.');
+    } catch (err: any) {
+      notify(err.message || 'Não foi possível processar a imagem.');
+    }
+  }
+
+  async function handleSelectEditImageFile(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file || !editingProduct) return;
+    try {
+      const compressed = await compressImageFile(file);
+      setEditingProduct({ ...editingProduct, image: compressed });
+      notify('Nova imagem selecionada para a peça.');
+    } catch (err: any) {
+      notify(err.message || 'Não foi possível processar a imagem.');
+    }
+  }
+
+  async function handleAddCollection(e: React.FormEvent) {
+    e.preventDefault();
+    const clean = newCollectionName.trim();
+    if (!clean) return;
+    if (collections.some((c) => c.toLowerCase() === clean.toLowerCase())) {
+      notify('Esse catálogo já existe.');
+      return;
+    }
+    const updatedList = [...collections, clean];
+    setCollections(updatedList);
+    setNewPieceCollection(clean);
+    setNewCollectionName('');
+
+    try {
+      await fetch('/api/admin/settings', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ collections: updatedList }),
+      });
+      notify(`Catálogo "${clean}" cadastrado no MongoDB.`);
+    } catch {
+      notify('Erro ao salvar catálogo no banco.');
+    }
+  }
+
+  async function handleRemoveCollection(item: string) {
+    if (collections.length <= 1) {
+      notify('Mantenha pelo menos um catálogo ativo.');
+      return;
+    }
+    const updatedList = collections.filter((c) => c !== item);
+    setCollections(updatedList);
+    if (newPieceCollection === item) setNewPieceCollection(updatedList[0]);
+
+    try {
+      await fetch('/api/admin/settings', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ collections: updatedList }),
+      });
+      notify(`Catálogo "${item}" removido.`);
+    } catch {
+      notify('Erro ao remover catálogo.');
+    }
+  }
+
+  async function handleAddCategory(e: React.FormEvent) {
+    e.preventDefault();
+    const clean = newCategoryName.trim();
+    if (!clean) return;
+    if (categories.some((c) => c.toLowerCase() === clean.toLowerCase())) {
+      notify('Essa opção já está cadastrada.');
+      return;
+    }
+    const updatedList = [...categories, clean];
+    setCategories(updatedList);
+    setNewPieceCategory(clean);
+    setNewCategoryName('');
+
+    try {
+      await fetch('/api/admin/settings', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ categories: updatedList }),
+      });
+      notify(`Opção "${clean}" salva no MongoDB.`);
+    } catch {
+      notify('Erro ao salvar opção no banco.');
+    }
+  }
+
+  async function handleRemoveCategory(item: string) {
+    if (categories.length <= 1) {
+      notify('Mantenha pelo menos uma opção ativa.');
+      return;
+    }
+    const updatedList = categories.filter((c) => c !== item);
+    setCategories(updatedList);
+    if (newPieceCategory === item) setNewPieceCategory(updatedList[0]);
+
+    try {
+      await fetch('/api/admin/settings', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ categories: updatedList }),
+      });
+      notify(`Opção "${item}" removida.`);
+    } catch {
+      notify('Erro ao remover opção.');
+    }
+  }
 
   async function handleAddPiece(e: React.FormEvent) {
     e.preventDefault();
@@ -161,10 +358,13 @@ export default function AdminDashboardPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           name: newPieceName,
+          collection: newPieceCollection,
+          category: newPieceCategory,
           yarn: newPieceYarn,
           price: numericPrice,
+          craftingDays: Number(newPieceDays) || defaultCraftingDays,
           image: newPieceImage,
-          craftingDays: defaultCraftingDays,
+          description: newPieceDescription,
         }),
       });
       const data = await res.json();
@@ -174,7 +374,46 @@ export default function AdminDashboardPage() {
       setNewPieceName('');
       setNewPieceYarn('');
       setNewPiecePrice('');
+      setNewPieceDescription('');
+      setNewPieceImage('/images/peca-1.jpeg');
       notify(`Peça "${data.product.name}" salva no banco de dados.`);
+    } catch (err: any) {
+      notify(err.message);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleSaveEditedProduct(e: React.FormEvent) {
+    e.preventDefault();
+    if (!editingProduct) return;
+
+    setSaving(true);
+    try {
+      const res = await fetch('/api/admin/products', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          id: editingProduct.id,
+          name: editingProduct.name,
+          collection: editingProduct.collection,
+          category: editingProduct.category || 'Vestido',
+          yarn: editingProduct.yarn,
+          craftingDays: editingProduct.craftingDays,
+          price: editingProduct.price,
+          freeShipping: editingProduct.freeShipping,
+          image: editingProduct.image,
+          description: editingProduct.description,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Erro ao atualizar peça');
+
+      setProducts((prev) =>
+        prev.map((p) => (p.id === editingProduct.id ? data.product : p))
+      );
+      setEditingProduct(null);
+      notify(`Peça "${data.product.name}" atualizada no MongoDB.`);
     } catch (err: any) {
       notify(err.message);
     } finally {
@@ -207,7 +446,7 @@ export default function AdminDashboardPage() {
         body: JSON.stringify({ id, freeShipping: nextValue }),
       });
       if (!res.ok) throw new Error('Erro ao salvar frete grátis da peça');
-      notify('Regra de frete grátis da peça atualizada no banco.');
+      notify('Frete grátis da peça atualizado no banco.');
     } catch (err: any) {
       notify(err.message);
       loadDatabaseData();
@@ -335,7 +574,7 @@ export default function AdminDashboardPage() {
     },
     {
       id: 'catalog',
-      label: 'PEÇAS',
+      label: 'CATÁLOGO',
       icon: <Sparkles className="w-4 h-4" />,
       badge: products.length,
     },
@@ -424,6 +663,7 @@ export default function AdminDashboardPage() {
           </div>
         ) : (
           <>
+            {/* ABA 1: VISÃO GERAL */}
             {activeTab === 'overview' && (
               <div className="space-y-6">
                 <div>
@@ -454,9 +694,11 @@ export default function AdminDashboardPage() {
 
                   <div className="border border-black p-4 sm:p-5 bg-white">
                     <span className="text-[10px] uppercase tracking-[0.18em] text-prada-graphite block">
-                      PEÇAS NO CATÁLOGO
+                      PEÇAS / CATÁLOGOS
                     </span>
-                    <p className="font-serif text-xl sm:text-2xl mt-2">{products.length}</p>
+                    <p className="font-serif text-xl sm:text-2xl mt-2">
+                      {products.length} / {collections.length}
+                    </p>
                   </div>
 
                   <div className="border border-black p-4 sm:p-5 bg-white">
@@ -494,13 +736,13 @@ export default function AdminDashboardPage() {
                   <div className="border border-neutral-200 bg-[#FAF9F6] p-5 flex flex-col justify-between gap-4">
                     <div>
                       <p className="text-[10px] uppercase tracking-[0.2em] text-prada-graphite">
-                        VITRINE & COLEÇÃO
+                        CATÁLOGOS, OPÇÕES & PEÇAS
                       </p>
                       <h2 className="font-serif text-lg uppercase tracking-[0.12em] mt-1">
-                        NOVA PEÇA DE CROCHÊ
+                        GERENCIAR VITRINE
                       </h2>
                       <p className="text-xs text-neutral-600 mt-1.5 leading-relaxed">
-                        Cadastre criações no MongoDB Atlas para aparecerem imediatamente na vitrine da loja.
+                        Crie catálogos, opções (Vestido, Conjunto, etc.), adicione fotos e edite peças cadastradas.
                       </p>
                     </div>
                     <button
@@ -515,6 +757,7 @@ export default function AdminDashboardPage() {
               </div>
             )}
 
+            {/* ABA 2: ENCOMENDAS */}
             {activeTab === 'orders' && (
               <div className="space-y-5">
                 <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
@@ -647,123 +890,369 @@ export default function AdminDashboardPage() {
               </div>
             )}
 
+            {/* ABA 3: CATÁLOGOS, OPÇÕES E PRODUTOS */}
             {activeTab === 'catalog' && (
               <div className="space-y-6">
+                {/* Bloco 1: Cadastrar Catálogos e Opções (Vestido, Conjunto, etc.) */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <section className="border border-neutral-300 bg-white p-4 sm:p-5 space-y-3">
+                    <h2 className="text-xs uppercase tracking-[0.2em] font-semibold flex items-center gap-2">
+                      <FolderPlus className="w-4 h-4" />
+                      <span>CADASTRAR CATÁLOGOS / COLEÇÕES</span>
+                    </h2>
+
+                    <form onSubmit={handleAddCollection} className="flex gap-2">
+                      <input
+                        type="text"
+                        placeholder="Ex: Coleção Verão 2027"
+                        value={newCollectionName}
+                        onChange={(e) => setNewCollectionName(e.target.value)}
+                        className="flex-1 h-11 px-3 border border-neutral-300 text-xs focus:border-black focus:outline-none"
+                      />
+                      <button
+                        type="submit"
+                        className="h-11 px-4 bg-black text-white text-[10px] uppercase tracking-[0.18em] hover:bg-neutral-800 shrink-0"
+                      >
+                        + CRIAR
+                      </button>
+                    </form>
+
+                    <div className="flex flex-wrap gap-2 pt-1">
+                      {collections.map((col) => (
+                        <span
+                          key={col}
+                          className="inline-flex items-center gap-1.5 border border-neutral-300 bg-[#FAF9F6] px-2.5 py-1 text-[10px] tracking-wider"
+                        >
+                          <span>{col}</span>
+                          {collections.length > 1 && (
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveCollection(col)}
+                              aria-label={`Remover catálogo ${col}`}
+                              className="text-neutral-500 hover:text-black"
+                            >
+                              <X className="w-3 h-3" />
+                            </button>
+                          )}
+                        </span>
+                      ))}
+                    </div>
+                  </section>
+
+                  <section className="border border-neutral-300 bg-white p-4 sm:p-5 space-y-3">
+                    <h2 className="text-xs uppercase tracking-[0.2em] font-semibold flex items-center gap-2">
+                      <Tag className="w-4 h-4" />
+                      <span>CADASTRAR OPÇÕES (VESTIDO, CONJUNTO, ETC.)</span>
+                    </h2>
+
+                    <form onSubmit={handleAddCategory} className="flex gap-2">
+                      <input
+                        type="text"
+                        placeholder="Ex: Vestido, Conjunto, Saia..."
+                        value={newCategoryName}
+                        onChange={(e) => setNewCategoryName(e.target.value)}
+                        className="flex-1 h-11 px-3 border border-neutral-300 text-xs focus:border-black focus:outline-none"
+                      />
+                      <button
+                        type="submit"
+                        className="h-11 px-4 bg-black text-white text-[10px] uppercase tracking-[0.18em] hover:bg-neutral-800 shrink-0"
+                      >
+                        + OPÇÃO
+                      </button>
+                    </form>
+
+                    <div className="flex flex-wrap gap-2 pt-1">
+                      {categories.map((cat) => (
+                        <span
+                          key={cat}
+                          className="inline-flex items-center gap-1.5 border border-neutral-300 bg-[#FAF9F6] px-2.5 py-1 text-[10px] uppercase tracking-wider"
+                        >
+                          <span>{cat}</span>
+                          {categories.length > 1 && (
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveCategory(cat)}
+                              aria-label={`Remover opção ${cat}`}
+                              className="text-neutral-500 hover:text-black"
+                            >
+                              <X className="w-3 h-3" />
+                            </button>
+                          )}
+                        </span>
+                      ))}
+                    </div>
+                  </section>
+                </div>
+
+                {/* Bloco 2: Cadastrar Novo Produto com Imagem */}
                 <section className="border border-black bg-[#FAF9F6] p-4 sm:p-6">
-                  <h2 className="text-xs uppercase tracking-[0.22em] font-medium mb-4 flex items-center gap-2">
+                  <h2 className="text-xs uppercase tracking-[0.22em] font-semibold mb-4 flex items-center gap-2">
                     <Plus className="w-4 h-4" />
                     <span>CADASTRAR NOVA PEÇA NO MONGODB</span>
                   </h2>
 
-                  <form onSubmit={handleAddPiece} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
-                    <input
-                      type="text"
-                      required
-                      placeholder="NOME DA PEÇA"
-                      value={newPieceName}
-                      onChange={(e) => setNewPieceName(e.target.value)}
-                      className="h-11 px-3 bg-white border border-neutral-300 text-xs tracking-wider focus:border-black focus:outline-none"
-                    />
+                  <form onSubmit={handleAddPiece} className="space-y-4">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                      <div className="space-y-1">
+                        <label className="block text-[10px] uppercase tracking-[0.16em] text-neutral-600">
+                          NOME DA PEÇA *
+                        </label>
+                        <input
+                          type="text"
+                          required
+                          placeholder="EX: VESTIDO AURORA"
+                          value={newPieceName}
+                          onChange={(e) => setNewPieceName(e.target.value)}
+                          className="w-full h-11 px-3 bg-white border border-neutral-300 text-xs tracking-wider focus:border-black focus:outline-none"
+                        />
+                      </div>
 
-                    <input
-                      type="text"
-                      placeholder="FIO (EX: ALGODÃO EGÍPCIO)"
-                      value={newPieceYarn}
-                      onChange={(e) => setNewPieceYarn(e.target.value)}
-                      className="h-11 px-3 bg-white border border-neutral-300 text-xs tracking-wider focus:border-black focus:outline-none"
-                    />
+                      <div className="space-y-1">
+                        <label className="block text-[10px] uppercase tracking-[0.16em] text-neutral-600">
+                          CATÁLOGO / COLEÇÃO
+                        </label>
+                        <select
+                          value={newPieceCollection}
+                          onChange={(e) => setNewPieceCollection(e.target.value)}
+                          className="w-full h-11 px-3 bg-white border border-neutral-300 text-xs focus:border-black focus:outline-none"
+                        >
+                          {collections.map((c) => (
+                            <option key={c} value={c}>
+                              {c}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
 
-                    <input
-                      type="number"
-                      required
-                      min="1"
-                      placeholder="PREÇO (R$)"
-                      value={newPiecePrice}
-                      onChange={(e) => setNewPiecePrice(e.target.value)}
-                      className="h-11 px-3 bg-white border border-neutral-300 text-xs tracking-wider focus:border-black focus:outline-none"
-                    />
+                      <div className="space-y-1">
+                        <label className="block text-[10px] uppercase tracking-[0.16em] text-neutral-600">
+                          OPÇÃO / TIPO DE PEÇA
+                        </label>
+                        <select
+                          value={newPieceCategory}
+                          onChange={(e) => setNewPieceCategory(e.target.value)}
+                          className="w-full h-11 px-3 bg-white border border-neutral-300 text-xs focus:border-black focus:outline-none"
+                        >
+                          {categories.map((cat) => (
+                            <option key={cat} value={cat}>
+                              {cat}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
 
-                    <select
-                      aria-label="Foto da peça"
-                      value={newPieceImage}
-                      onChange={(e) => setNewPieceImage(e.target.value)}
-                      className="h-11 px-3 bg-white border border-neutral-300 text-xs focus:border-black focus:outline-none"
-                    >
-                      {LOCAL_IMAGES.map((img) => (
-                        <option key={img.value} value={img.value}>
-                          {img.label}
-                        </option>
-                      ))}
-                    </select>
+                      <div className="space-y-1">
+                        <label className="block text-[10px] uppercase tracking-[0.16em] text-neutral-600">
+                          COMPOSIÇÃO DO FIO
+                        </label>
+                        <input
+                          type="text"
+                          placeholder="EX: 100% ALGODÃO EGÍPCIO"
+                          value={newPieceYarn}
+                          onChange={(e) => setNewPieceYarn(e.target.value)}
+                          className="w-full h-11 px-3 bg-white border border-neutral-300 text-xs tracking-wider focus:border-black focus:outline-none"
+                        />
+                      </div>
+
+                      <div className="space-y-1">
+                        <label className="block text-[10px] uppercase tracking-[0.16em] text-neutral-600">
+                          PREÇO (R$) *
+                        </label>
+                        <input
+                          type="number"
+                          required
+                          min="1"
+                          placeholder="2490"
+                          value={newPiecePrice}
+                          onChange={(e) => setNewPiecePrice(e.target.value)}
+                          className="w-full h-11 px-3 bg-white border border-neutral-300 text-xs tracking-wider focus:border-black focus:outline-none"
+                        />
+                      </div>
+
+                      <div className="space-y-1">
+                        <label className="block text-[10px] uppercase tracking-[0.16em] text-neutral-600">
+                          PRAZO CONFECÇÃO (DIAS)
+                        </label>
+                        <input
+                          type="number"
+                          min="1"
+                          value={newPieceDays}
+                          onChange={(e) => setNewPieceDays(e.target.value)}
+                          className="w-full h-11 px-3 bg-white border border-neutral-300 text-xs focus:border-black focus:outline-none"
+                        />
+                      </div>
+                    </div>
+
+                    {/* Seletor + Upload de Imagem da Peça */}
+                    <div className="border border-neutral-300 bg-white p-3.5 flex flex-col sm:flex-row gap-4 items-start sm:items-center">
+                      <img
+                        src={newPieceImage || '/images/peca-1.jpeg'}
+                        alt="Pré-visualização da peça"
+                        className="w-20 h-24 object-cover border border-neutral-300 bg-[#F5F4F0] shrink-0"
+                      />
+
+                      <div className="flex-1 w-full space-y-2.5">
+                        <p className="text-[10px] uppercase tracking-[0.18em] font-semibold">
+                          IMAGEM DA PEÇA
+                        </p>
+
+                        <div className="flex flex-wrap gap-2">
+                          <input
+                            ref={newFileInputRef}
+                            type="file"
+                            accept="image/*"
+                            onChange={handleSelectNewImageFile}
+                            className="hidden"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => newFileInputRef.current?.click()}
+                            className="h-10 px-3.5 bg-black text-white text-[10px] uppercase tracking-[0.18em] inline-flex items-center gap-2 hover:bg-neutral-800"
+                          >
+                            <Upload className="w-3.5 h-3.5" />
+                            <span>ENVIAR FOTO DO CELULAR / PC</span>
+                          </button>
+
+                          <select
+                            aria-label="Escolher foto do acervo"
+                            value={
+                              PRESET_IMAGES.some((p) => p.value === newPieceImage)
+                                ? newPieceImage
+                                : ''
+                            }
+                            onChange={(e) => {
+                              if (e.target.value) setNewPieceImage(e.target.value);
+                            }}
+                            className="h-10 px-3 border border-neutral-300 bg-white text-[10px] uppercase tracking-[0.14em]"
+                          >
+                            <option value="">USAR FOTO DO ACERVO...</option>
+                            {PRESET_IMAGES.map((img) => (
+                              <option key={img.value} value={img.value}>
+                                {img.label}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+
+                        <input
+                          type="text"
+                          value={newPieceImage.startsWith('data:') ? '' : newPieceImage}
+                          onChange={(e) => setNewPieceImage(e.target.value)}
+                          placeholder="Ou cole o link (URL) da imagem..."
+                          className="w-full h-9 px-3 border border-neutral-200 text-[11px] focus:border-black focus:outline-none"
+                        />
+                      </div>
+                    </div>
 
                     <button
                       type="submit"
                       disabled={saving}
-                      className="h-11 bg-black text-white text-[11px] uppercase tracking-[0.2em] font-medium hover:bg-neutral-800 transition-colors disabled:opacity-60"
+                      className="h-12 w-full sm:w-auto sm:px-8 bg-black text-white text-[11px] uppercase tracking-[0.22em] font-medium hover:bg-neutral-800 transition-colors disabled:opacity-60"
                     >
-                      {saving ? 'SALVANDO...' : '+ PUBLICAR'}
+                      {saving ? 'SALVANDO NO BANCO...' : '+ PUBLICAR PEÇA NO CATÁLOGO'}
                     </button>
                   </form>
                 </section>
 
+                {/* Bloco 3: Produtos Cadastrados com Filtro e Edição */}
                 <section className="space-y-4">
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                    <h3 className="text-xs uppercase tracking-[0.2em] font-medium">
-                      PEÇAS NO BANCO ({filteredProducts.length})
+                    <h3 className="text-xs uppercase tracking-[0.2em] font-semibold">
+                      PRODUTOS CADASTRADOS ({filteredProducts.length})
                     </h3>
+
                     <div className="relative w-full sm:w-64">
                       <Search className="w-4 h-4 text-neutral-400 absolute left-3 top-1/2 -translate-y-1/2" />
                       <input
                         type="text"
                         value={catalogSearch}
                         onChange={(e) => setCatalogSearch(e.target.value)}
-                        placeholder="Filtrar peça ou fio..."
+                        placeholder="Buscar peça, catálogo ou fio..."
                         className="w-full h-10 pl-9 pr-3 border border-neutral-300 text-xs focus:border-black focus:outline-none"
                       />
                     </div>
+                  </div>
+
+                  {/* Filtro rápido por Opção (Vestido, Conjunto, etc.) */}
+                  <div className="flex gap-2 overflow-x-auto pb-1">
+                    {(['TODAS', ...categories] as string[]).map((cat) => {
+                      const active = catalogCategoryFilter === cat;
+                      return (
+                        <button
+                          key={cat}
+                          type="button"
+                          onClick={() => setCatalogCategoryFilter(cat)}
+                          className={`h-8 px-3 text-[10px] uppercase tracking-[0.16em] border whitespace-nowrap shrink-0 ${
+                            active
+                              ? 'bg-black text-white border-black'
+                              : 'bg-white text-neutral-700 border-neutral-200 hover:border-black'
+                          }`}
+                        >
+                          {cat}
+                        </button>
+                      );
+                    })}
                   </div>
 
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     {filteredProducts.map((product) => (
                       <div
                         key={product.id}
-                        className="border border-neutral-200 bg-white p-3.5 flex gap-3.5 items-center"
+                        className="border border-neutral-300 bg-white p-3.5 flex gap-3.5 items-start"
                       >
                         <img
                           src={product.image}
                           alt={product.name}
-                          className="w-16 h-20 object-cover bg-[#F5F4F0] shrink-0 border border-neutral-200"
+                          className="w-20 h-24 object-cover bg-[#F5F4F0] shrink-0 border border-neutral-200"
                         />
 
                         <div className="flex-1 min-w-0">
-                          <p className="text-xs font-semibold uppercase tracking-[0.12em] truncate">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className="text-[9px] uppercase tracking-[0.15em] bg-[#FAF9F6] border border-neutral-300 px-1.5 py-0.5">
+                              {product.category || 'Vestido'}
+                            </span>
+                            <span className="text-[9px] tracking-wider text-neutral-500 truncate">
+                              {product.collection}
+                            </span>
+                          </div>
+
+                          <p className="text-xs font-semibold uppercase tracking-[0.12em] truncate mt-1">
                             {product.name}
                           </p>
                           <p className="text-[11px] text-neutral-500 truncate mt-0.5">
                             {product.yarn} • {product.craftingDays}d
                           </p>
-                          <p className="text-xs font-medium mt-1">
+                          <p className="text-xs font-semibold mt-1">
                             R$ {product.price.toLocaleString('pt-BR')}
                           </p>
 
-                          <div className="flex items-center gap-2 mt-2">
+                          <div className="flex flex-wrap items-center gap-2 mt-2.5">
+                            <button
+                              type="button"
+                              onClick={() => setEditingProduct({ ...product })}
+                              className="h-8 px-3 bg-black text-white text-[9px] uppercase tracking-[0.16em] inline-flex items-center gap-1 hover:bg-neutral-800"
+                            >
+                              <Pencil className="w-3 h-3" />
+                              <span>EDITAR</span>
+                            </button>
+
                             <button
                               type="button"
                               onClick={() => toggleProductFreeShipping(product.id, product.freeShipping)}
-                              className={`px-2.5 py-1 text-[9px] uppercase tracking-[0.16em] border ${
+                              className={`h-8 px-2.5 text-[9px] uppercase tracking-[0.14em] border ${
                                 product.freeShipping
-                                  ? 'bg-black text-white border-black'
-                                  : 'bg-white text-neutral-600 border-neutral-300'
+                                  ? 'bg-[#FAF9F6] text-black border-black font-medium'
+                                  : 'bg-white text-neutral-500 border-neutral-300'
                               }`}
                             >
-                              {product.freeShipping ? 'FRETE GRÁTIS: SIM' : 'FRETE GRÁTIS: NÃO'}
+                              {product.freeShipping ? 'FRETE GRÁTIS' : 'FRETE NORMAL'}
                             </button>
 
                             <button
                               type="button"
                               onClick={() => handleDeletePiece(product.id, product.name)}
                               aria-label={`Excluir ${product.name}`}
-                              className="p-1.5 text-neutral-500 hover:text-red-700 transition-colors"
+                              className="h-8 px-2 text-neutral-500 hover:text-red-700 transition-colors"
                             >
                               <Trash2 className="w-4 h-4" />
                             </button>
@@ -776,6 +1265,7 @@ export default function AdminDashboardPage() {
               </div>
             )}
 
+            {/* ABA 4: REGRAS & INTEGRAÇÕES */}
             {activeTab === 'settings' && (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                 <section className="border border-black p-5 sm:p-6 space-y-4">
@@ -852,6 +1342,207 @@ export default function AdminDashboardPage() {
           </>
         )}
       </main>
+
+      {/* MODAL DE EDIÇÃO DE PRODUTO CADASTRADO */}
+      {editingProduct && (
+        <div
+          onClick={() => setEditingProduct(null)}
+          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white text-black border-t sm:border border-black w-full max-w-xl max-h-[92dvh] flex flex-col"
+          >
+            <div className="px-5 py-4 border-b border-neutral-200 flex items-center justify-between">
+              <h2 className="font-serif text-sm sm:text-base tracking-[0.18em] uppercase">
+                EDITAR PRODUTO
+              </h2>
+              <button
+                type="button"
+                onClick={() => setEditingProduct(null)}
+                className="p-1 hover:opacity-60"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form
+              onSubmit={handleSaveEditedProduct}
+              className="p-5 overflow-y-auto space-y-4 text-xs"
+            >
+              <div className="flex gap-4 items-center border border-neutral-200 bg-[#FAF9F6] p-3">
+                <img
+                  src={editingProduct.image}
+                  alt={editingProduct.name}
+                  className="w-16 h-20 object-cover border border-neutral-300 shrink-0"
+                />
+                <div className="space-y-2 flex-1">
+                  <input
+                    ref={editFileInputRef}
+                    type="file"
+                    accept="image/*"
+                    onChange={handleSelectEditImageFile}
+                    className="hidden"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => editFileInputRef.current?.click()}
+                    className="h-9 px-3 bg-black text-white text-[10px] uppercase tracking-[0.16em] inline-flex items-center gap-1.5"
+                  >
+                    <Upload className="w-3.5 h-3.5" />
+                    <span>TROCAR FOTO</span>
+                  </button>
+                  <input
+                    type="text"
+                    value={editingProduct.image.startsWith('data:') ? '' : editingProduct.image}
+                    onChange={(e) =>
+                      setEditingProduct({ ...editingProduct, image: e.target.value })
+                    }
+                    placeholder="Ou informe a URL da imagem..."
+                    className="w-full h-8 px-2.5 bg-white border border-neutral-300 text-[11px]"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <label className="block text-[10px] uppercase tracking-[0.16em] text-neutral-600">
+                    NOME DA PEÇA
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={editingProduct.name}
+                    onChange={(e) =>
+                      setEditingProduct({ ...editingProduct, name: e.target.value })
+                    }
+                    className="w-full h-11 px-3 border border-neutral-300"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="block text-[10px] uppercase tracking-[0.16em] text-neutral-600">
+                    PREÇO (R$)
+                  </label>
+                  <input
+                    type="number"
+                    required
+                    min="1"
+                    value={editingProduct.price}
+                    onChange={(e) =>
+                      setEditingProduct({ ...editingProduct, price: Number(e.target.value) })
+                    }
+                    className="w-full h-11 px-3 border border-neutral-300"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="block text-[10px] uppercase tracking-[0.16em] text-neutral-600">
+                    CATÁLOGO / COLEÇÃO
+                  </label>
+                  <select
+                    value={editingProduct.collection}
+                    onChange={(e) =>
+                      setEditingProduct({ ...editingProduct, collection: e.target.value })
+                    }
+                    className="w-full h-11 px-3 border border-neutral-300 bg-white"
+                  >
+                    {[...new Set([editingProduct.collection, ...collections])].map((c) => (
+                      <option key={c} value={c}>
+                        {c}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="space-y-1">
+                  <label className="block text-[10px] uppercase tracking-[0.16em] text-neutral-600">
+                    OPÇÃO / TIPO DE PEÇA
+                  </label>
+                  <select
+                    value={editingProduct.category || 'Vestido'}
+                    onChange={(e) =>
+                      setEditingProduct({ ...editingProduct, category: e.target.value })
+                    }
+                    className="w-full h-11 px-3 border border-neutral-300 bg-white"
+                  >
+                    {[...new Set([editingProduct.category || 'Vestido', ...categories])].map(
+                      (cat) => (
+                        <option key={cat} value={cat}>
+                          {cat}
+                        </option>
+                      )
+                    )}
+                  </select>
+                </div>
+
+                <div className="space-y-1">
+                  <label className="block text-[10px] uppercase tracking-[0.16em] text-neutral-600">
+                    COMPOSIÇÃO DO FIO
+                  </label>
+                  <input
+                    type="text"
+                    value={editingProduct.yarn}
+                    onChange={(e) =>
+                      setEditingProduct({ ...editingProduct, yarn: e.target.value })
+                    }
+                    className="w-full h-11 px-3 border border-neutral-300"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="block text-[10px] uppercase tracking-[0.16em] text-neutral-600">
+                    PRAZO CONFECÇÃO (DIAS)
+                  </label>
+                  <input
+                    type="number"
+                    min="1"
+                    value={editingProduct.craftingDays}
+                    onChange={(e) =>
+                      setEditingProduct({
+                        ...editingProduct,
+                        craftingDays: Number(e.target.value),
+                      })
+                    }
+                    className="w-full h-11 px-3 border border-neutral-300"
+                  />
+                </div>
+              </div>
+
+              <label className="flex items-center gap-2.5 pt-1 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={editingProduct.freeShipping}
+                  onChange={(e) =>
+                    setEditingProduct({ ...editingProduct, freeShipping: e.target.checked })
+                  }
+                  className="w-4 h-4 accent-black"
+                />
+                <span className="text-[11px] uppercase tracking-[0.14em]">
+                  PEÇA ELEGÍVEL PARA FRETE GRÁTIS
+                </span>
+              </label>
+
+              <div className="pt-2 flex gap-2">
+                <button
+                  type="submit"
+                  disabled={saving}
+                  className="flex-1 h-11 bg-black text-white text-[11px] uppercase tracking-[0.2em] font-medium hover:bg-neutral-800 disabled:opacity-60"
+                >
+                  {saving ? 'SALVANDO...' : 'SALVAR ALTERAÇÕES'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setEditingProduct(null)}
+                  className="h-11 px-4 border border-neutral-300 text-[10px] uppercase tracking-[0.18em] hover:border-black"
+                >
+                  CANCELAR
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       <nav className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white border-t border-black grid grid-cols-4 h-16">
         {navItems.map((item) => {

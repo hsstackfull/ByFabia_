@@ -26,6 +26,16 @@ export async function PUT(req: Request) {
     if (typeof body.defaultCraftingDays === 'number') {
       updateFields.defaultCraftingDays = Math.max(1, body.defaultCraftingDays);
     }
+    if (Array.isArray(body.collections)) {
+      updateFields.collections = body.collections
+        .map((c: any) => String(c).trim())
+        .filter(Boolean);
+    }
+    if (Array.isArray(body.categories)) {
+      updateFields.categories = body.categories
+        .map((c: any) => String(c).trim())
+        .filter(Boolean);
+    }
     if (body.markSynced) {
       updateFields.lastMercadoLivreSync = new Date();
     }
@@ -42,10 +52,12 @@ export async function PUT(req: Request) {
       settings: {
         freeShippingMin: Number(updated?.freeShippingMin ?? 2500),
         defaultCraftingDays: Number(updated?.defaultCraftingDays ?? 14),
+        collections: updated?.collections || [],
+        categories: updated?.categories || [],
         lastMercadoLivreSync: updated?.lastMercadoLivreSync || null,
       },
     });
   } catch (err: any) {
-    return NextResponse.json({ error: err.message || 'Erro ao salvar regras' }, { status: 500 });
+    return NextResponse.json({ error: err.message || 'Erro ao salvar configurações' }, { status: 500 });
   }
 }
