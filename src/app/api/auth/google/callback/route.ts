@@ -87,15 +87,15 @@ export async function GET(req: Request) {
 
     const user = await User.findOneAndUpdate(
       { email },
-      {
-        $set: {
-          name: displayName,
-          email,
-          authProvider: 'google',
-          ...(isAdmin ? { role: 'admin' } : {}),
-        },
-        $setOnInsert: { role: 'customer' },
-      },
+      isAdmin
+        ? {
+            $set: { name: displayName, email, authProvider: 'google', role: 'admin' },
+            $setOnInsert: {},
+          }
+        : {
+            $set: { name: displayName, email, authProvider: 'google' },
+            $setOnInsert: { role: 'customer' },
+          },
       { upsert: true, new: true, runValidators: true }
     );
 
