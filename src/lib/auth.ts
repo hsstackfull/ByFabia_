@@ -1,22 +1,36 @@
-import { SignJWT, jwtVerify } from 'jose';
+import { SignJWT } from 'jose';
 import { cookies } from 'next/headers';
+import {
+  getSessionSigningKey,
+  SESSION_AUDIENCE,
+  SESSION_ISSUER,
+  verifySessionToken,
+  type SessionPayload,
+} from './session-token';
 
-const secretKey = process.env.JWT_SECRET || 'fallback-dev-only-change-in-production';
-const key = new TextEncoder().encode(secretKey);
-
-export interface SessionPayload {
-  userId: string;
-  email: string;
-  role: 'admin' | 'customer';
-  name?: string;
-}
+export type { SessionPayload } from './session-token';
 
 export async function createSession(payload: SessionPayload) {
-  const token = await new SignJWT({ ...payload })
+  if (
+    !payload.userId?.trim() ||
+    !payload.email?.trim() ||
+    (payload.role !== 'admin' && payload.role !== 'customer')
+  ) {
+    throw new Error('Dados de sessão inválidos.');
+  }
+
+  const token = await new SignJWT({
+    userId: payload.userId,
+    email: payload.email.toLowerCase(),
+    role: payload.role,
+    ...(payload.name ? { name: payload.name.slice(0, 120) } : {}),
+  })
     .setProtectedHeader({ alg: 'HS256' })
+    .setIssuer(SESSION_ISSUER)
+    .setAudience(SESSION_AUDIENCE)
     .setIssuedAt()
     .setExpirationTime('7d')
-    .sign(key);
+    .sign(getSessionSigningKey());
 
   cookies().set('byfabia_session', token, {
     httpOnly: true,
@@ -30,13 +44,7 @@ export async function createSession(payload: SessionPayload) {
 export async function getSession(): Promise<SessionPayload | null> {
   const token = cookies().get('byfabia_session')?.value;
   if (!token) return null;
-
-  try {
-    const { payload } = await jwtVerify(token, key);
-    return payload as unknown as SessionPayload;
-  } catch {
-    return null;
-  }
+  return verifySessionToken(token);
 }
 
 export function clearSession() {
