@@ -1,26 +1,58 @@
+import { createHmac, timingSafeEqual } from 'crypto';
 import { NextResponse } from 'next/server';
 
-// Webhook oficial para receber notificações de Pagamento e Pedidos da API do Mercado Livre / Mercado Pago
+function verifyMercadoPagoSignature(req: Request, dataId: string): boolean {
+  const secret = process.env.MERCADOPAGO_WEBHOOK_SECRET;
+  const signature = req.headers.get('x-signature') || '';
+  const requestId = req.headers.get('x-request-id') || '';
+  if (!secret || !signature || !requestId || !dataId) return false;
+
+  const fields = Object.fromEntries(
+    signature.split(',').map((part) => {
+      const [key, ...rest] = part.trim().split('=');
+      return [key, rest.join('=')];
+    })
+  );
+  const timestamp = fields.ts;
+  const received = fields.v1;
+  if (!timestamp || !received || !/^\d+$/.test(timestamp)) return false;
+
+  const timestampMs = Number(timestamp) * 1000;
+  if (!Number.isFinite(timestampMs) || Math.abs(Date.now() - timestampMs) > 5 * 60 * 1000) return false;
+
+  const manifest = `id:${dataId.toLowerCase()};request-id:${requestId};ts:${timestamp};`;
+  const expected = createHmac('sha256', secret).update(manifest).digest('hex');
+  const a = Buffer.from(expected, 'hex');
+  const b = Buffer.from(received, 'hex');
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
 export async function POST(req: Request) {
   try {
     const payload = await req.json();
-    const accessToken = process.env.MERCADOLIVRE_ACCESS_TOKEN;
+    const dataId = String(payload?.data?.id || new URL(req.url).searchParams.get('data.id') || '');
+    const type = String(payload?.type || payload?.topic || '');
 
-    if (!accessToken) {
-      return NextResponse.json({ error: 'Credenciais Mercado Livre não configuradas no servidor.' }, { status: 503 });
+    if (type !== 'payment' && type !== 'payment.updated') {
+      return NextResponse.json({ received: true, ignored: true }, { status: 200 });
     }
 
-    // Consulta o pagamento/pedido direto na API oficial do Mercado Livre
-    if (payload.topic === 'payment' || payload.type === 'payment') {
-      const paymentId = payload.data?.id || payload.resource?.split('/').pop();
-      // 1. Validar status na API: https://api.mercadopago.com/v1/payments/${paymentId}
-      // 2. Atualizar Order.paymentStatus = 'APROVADO' no MongoDB
-      // 3. Disparar emissão automática da Nota Fiscal (SEFAZ / Gov.br)
-      console.log(`[Mercado Livre Webhook] Pagamento recebido: ${paymentId}`);
+    if (!verifyMercadoPagoSignature(req, dataId)) {
+      return NextResponse.json({ error: 'Assinatura do webhook inválida.' }, { status: 401 });
     }
 
-    return NextResponse.json({ received: true }, { status: 200 });
+    if (!process.env.MERCADOLIVRE_ACCESS_TOKEN) {
+      return NextResponse.json({ error: 'Credenciais do provedor não configuradas.' }, { status: 503 });
+    }
+
+    // A assinatura foi validada, mas não existe ainda um fluxo persistente
+    // que vincule o pagamento ao pedido e atualize seu estado no MongoDB.
+    return NextResponse.json({
+      received: true,
+      processed: false,
+      reason: 'PAYMENT_ORDER_SYNC_NOT_IMPLEMENTED',
+    }, { status: 501 });
   } catch {
-    return NextResponse.json({ error: 'Falha no processamento do webhook.' }, { status: 500 });
+    return NextResponse.json({ error: 'Falha no processamento do webhook.' }, { status: 400 });
   }
 }

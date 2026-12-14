@@ -1,43 +1,31 @@
+import { timingSafeEqual } from 'crypto';
 import { NextResponse } from 'next/server';
 
-// Serviço de Emissão de Nota Fiscal Eletrônica (Autenticada SEFAZ / Gov.br)
+function hasValidInternalSecret(req: Request): boolean {
+  const configured = process.env.NFE_WEBHOOK_SECRET;
+  const supplied = req.headers.get('authorization')?.replace(/^Bearer\s+/i, '') || '';
+  if (!configured || !supplied) return false;
+  const a = Buffer.from(configured);
+  const b = Buffer.from(supplied);
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
 export async function POST(req: Request) {
-  try {
-    const { orderNumber, customerName, customerCpf, totalAmount, items } = await req.json();
-
-    const nfeToken = process.env.NFE_API_TOKEN;
-    const nfeUrl = process.env.NFE_API_URL;
-
-    if (!nfeToken || !nfeUrl) {
-      return NextResponse.json({
-        status: 'PENDENTE_CONFIGURACAO',
-        message: 'Configure NFE_API_TOKEN no arquivo .env.local para emitir notas reais junto à SEFAZ/Gov.br.',
-      }, { status: 200 });
-    }
-
-    // Payload fiscal padrão brasileiro (NF-e / NFC-e)
-    const fiscalPayload = {
-      natureza_operacao: 'Venda de mercadoria artesanal de produção própria',
-      forma_pagamento: '0',
-      destinatario: {
-        nome: customerName,
-        cpf: customerCpf,
-      },
-      itens: items,
-      valor_total: totalAmount,
-      referencia: orderNumber,
-    };
-
-    // Exemplo de chamada ao emissor homologado SEFAZ:
-    // const response = await fetch(`${nfeUrl}/nfe?ref=${orderNumber}`, { ... })
-    console.log('[NF-e Gov.br/SEFAZ] Solicitação preparada para pedido:', orderNumber, fiscalPayload);
-
-    return NextResponse.json({
-      status: 'EMITIDA',
-      orderNumber,
-      protocoloSefaz: `SEFAZ-${Date.now()}`,
-    });
-  } catch {
-    return NextResponse.json({ error: 'Erro ao comunicar com emissor fiscal.' }, { status: 500 });
+  if (!hasValidInternalSecret(req)) {
+    return NextResponse.json({ error: 'Não autorizado.' }, { status: 401 });
   }
+
+  if (!process.env.NFE_API_TOKEN || !process.env.NFE_API_URL) {
+    return NextResponse.json({
+      status: 'PENDENTE_CONFIGURACAO',
+      message: 'Integração com um emissor fiscal homologado ainda não está configurada.',
+    }, { status: 503 });
+  }
+
+  // Não declarar uma NF-e como emitida sem enviar a solicitação ao provedor
+  // fiscal e validar a autorização/protocolo oficial retornado por ele.
+  return NextResponse.json({
+    status: 'INTEGRACAO_NAO_IMPLEMENTADA',
+    message: 'O provedor fiscal está configurado, mas o fluxo de emissão e validação ainda precisa ser implementado.',
+  }, { status: 501 });
 }

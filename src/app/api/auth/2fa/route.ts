@@ -1,3 +1,4 @@
+import { createHash, randomInt, timingSafeEqual } from 'crypto';
 import { NextResponse } from 'next/server';
 import nodemailer from 'nodemailer';
 import type { Model } from 'mongoose';
@@ -10,182 +11,156 @@ const User = UserModel as unknown as Model<any>;
 
 const requestSchema = z.object({
   action: z.enum(['send_code', 'verify_code']),
-  email: z.string().email(),
-  code: z.string().optional(),
+  email: z.string().email().max(254),
+  code: z.string().regex(/^\d{6}$/).optional(),
   lgpdAccepted: z.boolean().optional(),
 });
 
-const otpStore = new Map<string, { code: string; expires: number }>();
+const OTP_TTL_MS = 10 * 60 * 1000;
+const SEND_COOLDOWN_MS = 60 * 1000;
+const SEND_WINDOW_MS = 60 * 60 * 1000;
+const MAX_SENDS_PER_WINDOW = 5;
+const MAX_VERIFY_ATTEMPTS = 5;
+
+function hashCode(email: string, code: string): string {
+  const pepper = process.env.JWT_SECRET;
+  if (!pepper || new TextEncoder().encode(pepper).length < 32) {
+    throw new Error('JWT_SECRET ausente ou fraco.');
+  }
+  return createHash('sha256').update(pepper).update(':').update(email).update(':').update(code).digest('hex');
+}
+
+function safeHashEqual(expected: string, actual: string): boolean {
+  const a = Buffer.from(expected, 'hex');
+  const b = Buffer.from(actual, 'hex');
+  return a.length === b.length && timingSafeEqual(a, b);
+}
 
 function createMailTransport() {
   const host = process.env.SMTP_HOST;
   const user = process.env.SMTP_USER;
   const pass = process.env.SMTP_PASS;
   const port = Number(process.env.SMTP_PORT || 465);
-
-  if (!host || !user || !pass) {
-    return null;
-  }
-
-  return nodemailer.createTransport({
-    host,
-    port,
-    secure: port === 465,
-    auth: { user, pass },
-  });
+  if (!host || !user || !pass || !Number.isInteger(port) || port < 1 || port > 65535) return null;
+  return nodemailer.createTransport({ host, port, secure: port === 465, auth: { user, pass } });
 }
 
-async function persistOtp(email: string, code: string, expiresAt: Date) {
-  otpStore.set(email, { code, expires: expiresAt.getTime() });
-
-  if (!process.env.MONGODB_URI) return;
-
-  try {
-    await connectDB();
-    await User.findOneAndUpdate(
-      { email },
-      {
-        $setOnInsert: {
-          name: email.split('@')[0] || 'Cliente',
-        },
-        $set: {
-          email,
-          twoFactorCode: code,
-          twoFactorExpires: expiresAt,
-          'lgpdConsent.accepted': true,
-          'lgpdConsent.acceptedAt': new Date(),
-        },
-      },
-      { upsert: true, new: true }
-    );
-  } catch (err) {
-    console.error('[2FA BYFABIA] Aviso ao persistir OTP no MongoDB:', err);
-  }
-}
-
-async function consumeOtp(email: string, code?: string): Promise<boolean> {
-  if (!code) return false;
-  const now = Date.now();
-
-  if (process.env.MONGODB_URI) {
-    try {
-      await connectDB();
-      const user = await User.findOne({ email });
-      if (
-        user?.twoFactorCode === code &&
-        user?.twoFactorExpires &&
-        new Date(user.twoFactorExpires).getTime() >= now
-      ) {
-        await User.updateOne(
-          { email },
-          { $unset: { twoFactorCode: '', twoFactorExpires: '' } }
-        );
-        otpStore.delete(email);
-        return true;
-      }
-    } catch (err) {
-      console.error('[2FA BYFABIA] Aviso ao consultar OTP no MongoDB:', err);
-    }
-  }
-
-  const mem = otpStore.get(email);
-  if (!mem || mem.expires < now || mem.code !== code) {
-    return false;
-  }
-  otpStore.delete(email);
-  return true;
+function configuredAdminEmails(): string[] {
+  return (process.env.ADMIN_EMAIL || '')
+    .split(',')
+    .map((value) => value.trim().toLowerCase())
+    .filter(Boolean);
 }
 
 export async function POST(req: Request) {
   try {
-    const body = await req.json();
-    const parsed = requestSchema.safeParse(body);
-    if (!parsed.success) {
-      return NextResponse.json({ error: 'Dados inválidos.' }, { status: 400 });
-    }
+    const parsed = requestSchema.safeParse(await req.json());
+    if (!parsed.success) return NextResponse.json({ error: 'Dados inválidos.' }, { status: 400 });
 
-    const { action, email, code, lgpdAccepted } = parsed.data;
-    const normalizedEmail = email.toLowerCase().trim();
-    const adminEmails = (process.env.ADMIN_EMAIL || 'pd.hsantos24@gmail.com,pedrohenriquedossantos200410@gmail.com')
-      .split(',')
-      .map((e) => e.trim().toLowerCase())
-      .filter(Boolean);
+    const { action, code, lgpdAccepted } = parsed.data;
+    const email = parsed.data.email.toLowerCase().trim();
+
+    await connectDB();
+    if (!process.env.MONGODB_URI) {
+      return NextResponse.json({ error: 'Autenticação temporariamente indisponível.' }, { status: 503 });
+    }
 
     if (action === 'send_code') {
       if (lgpdAccepted === false) {
-        return NextResponse.json(
-          { error: 'É necessário aceitar a Política de Privacidade (LGPD).' },
-          { status: 400 }
-        );
+        return NextResponse.json({ error: 'É necessário aceitar a Política de Privacidade.' }, { status: 400 });
       }
-
-      const generatedCode = Math.floor(100000 + Math.random() * 900000).toString();
-      const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
-
-      await persistOtp(normalizedEmail, generatedCode, expiresAt);
 
       const transporter = createMailTransport();
-      const fromAddress =
-        process.env.SMTP_FROM || process.env.SMTP_USER || 'BYFABIA <onboarding@resend.dev>';
-
-      if (transporter) {
-        await transporter.sendMail({
-          from: fromAddress,
-          to: normalizedEmail,
-          subject: `${generatedCode} — Seu código de acesso BYFABIA`,
-          text: `Seu código de verificação BYFABIA é: ${generatedCode}. Ele expira em 10 minutos.`,
-          html: `
-            <div style="font-family: Georgia, serif; max-width: 480px; margin: 0 auto; padding: 24px; background: #141413; color: #ffffff;">
-              <p style="letter-spacing: 0.25em; font-size: 12px; text-transform: uppercase; color: #cccccc;">BYFABIA ATELIÊ</p>
-              <h2 style="margin: 12px 0; font-weight: normal;">Código de confirmação</h2>
-              <p style="font-size: 14px; color: #dddddd;">Use o código abaixo para concluir o seu acesso (válido por 10 minutos):</p>
-              <div style="margin: 20px 0; padding: 16px; text-align: center; font-size: 28px; letter-spacing: 0.35em; background: #000000; border: 1px solid #ffffff;">
-                ${generatedCode}
-              </div>
-              <p style="font-size: 12px; color: #999999;">Se não solicitou este código, ignore esta mensagem.</p>
-            </div>
-          `,
-        });
-      } else {
-        console.log(`[2FA BYFABIA] Código gerado para ${normalizedEmail}: ${generatedCode}`);
+      const fromAddress = process.env.SMTP_FROM;
+      if (!transporter || !fromAddress) {
+        return NextResponse.json({ error: 'Envio de e-mail temporariamente indisponível.' }, { status: 503 });
       }
 
-      return NextResponse.json({
-        message: transporter
-          ? 'Código de verificação enviado para o seu e-mail.'
-          : 'Código gerado em modo de teste.',
-        devHint: transporter ? undefined : generatedCode,
-      });
-    }
-
-    if (action === 'verify_code') {
-      const isValid = await consumeOtp(normalizedEmail, code?.trim());
-      if (!isValid) {
-        return NextResponse.json({ error: 'Código inválido ou expirado.' }, { status: 401 });
+      const now = new Date();
+      let user = await User.findOne({ email }).select('+twoFactorSentAt +twoFactorWindowStartedAt +twoFactorWindowCount');
+      if (user?.twoFactorSentAt && now.getTime() - new Date(user.twoFactorSentAt).getTime() < SEND_COOLDOWN_MS) {
+        return NextResponse.json({ error: 'Aguarde antes de solicitar outro código.' }, { status: 429 });
       }
 
-      const isAdmin = adminEmails.includes(normalizedEmail);
+      const windowStarted = user?.twoFactorWindowStartedAt ? new Date(user.twoFactorWindowStartedAt) : null;
+      const withinWindow = !!windowStarted && now.getTime() - windowStarted.getTime() < SEND_WINDOW_MS;
+      const sendCount = withinWindow ? Number(user?.twoFactorWindowCount || 0) : 0;
+      if (sendCount >= MAX_SENDS_PER_WINDOW) {
+        return NextResponse.json({ error: 'Limite de solicitações atingido. Tente novamente mais tarde.' }, { status: 429 });
+      }
 
-      await createSession({
-        userId: isAdmin ? 'admin-master' : `usr-${Date.now()}`,
-        email: normalizedEmail,
-        role: isAdmin ? 'admin' : 'customer',
-        name: isAdmin ? 'Fabia Admin' : normalizedEmail.split('@')[0],
+      const generatedCode = randomInt(100000, 1000000).toString();
+      const expiresAt = new Date(now.getTime() + OTP_TTL_MS);
+
+      await transporter.sendMail({
+        from: fromAddress,
+        to: email,
+        subject: 'Seu código de acesso BYFABIA',
+        text: `Seu código de verificação BYFABIA é: ${generatedCode}. Ele expira em 10 minutos.`,
+        html: `<div style="font-family:Arial,sans-serif;max-width:480px;margin:auto;padding:24px"><h2>BYFABIA — Código de confirmação</h2><p>Use este código para concluir seu acesso. Ele expira em 10 minutos.</p><p style="font-size:28px;letter-spacing:8px;font-weight:bold">${generatedCode}</p><p>Se não solicitou este código, ignore esta mensagem.</p></div>`,
       });
 
-      return NextResponse.json({
-        success: true,
-        role: isAdmin ? 'admin' : 'customer',
-        redirectTo: isAdmin ? '/admin' : '/perfil',
-      });
+      if (!user) {
+        user = await User.create({ email, name: email.split('@')[0] || 'Cliente', authProvider: 'email' });
+      }
+      user.twoFactorCodeHash = hashCode(email, generatedCode);
+      user.twoFactorExpires = expiresAt;
+      user.twoFactorAttempts = 0;
+      user.twoFactorSentAt = now;
+      user.twoFactorWindowStartedAt = withinWindow ? windowStarted : now;
+      user.twoFactorWindowCount = sendCount + 1;
+      if (lgpdAccepted === true) {
+        user.lgpdConsent = { accepted: true, acceptedAt: now };
+      }
+      await user.save();
+
+      return NextResponse.json({ message: 'Se o endereço estiver habilitado, o código será enviado.' });
     }
 
-    return NextResponse.json({ error: 'Ação não suportada.' }, { status: 400 });
-  } catch (err: any) {
-    console.error('[2FA BYFABIA] Erro no envio/validação:', err);
-    return NextResponse.json(
-      { error: 'Erro interno de autenticação. Verifique as configurações SMTP.' },
-      { status: 500 }
-    );
+    if (!code) return NextResponse.json({ error: 'Código inválido ou expirado.' }, { status: 400 });
+
+    const user = await User.findOne({ email }).select('+twoFactorCodeHash +twoFactorExpires +twoFactorAttempts');
+    if (
+      !user ||
+      !user.twoFactorCodeHash ||
+      !user.twoFactorExpires ||
+      new Date(user.twoFactorExpires).getTime() < Date.now() ||
+      Number(user.twoFactorAttempts || 0) >= MAX_VERIFY_ATTEMPTS
+    ) {
+      return NextResponse.json({ error: 'Código inválido ou expirado.' }, { status: 401 });
+    }
+
+    const expected = hashCode(email, code);
+    if (!safeHashEqual(user.twoFactorCodeHash, expected)) {
+      user.twoFactorAttempts = Number(user.twoFactorAttempts || 0) + 1;
+      if (user.twoFactorAttempts >= MAX_VERIFY_ATTEMPTS) {
+        user.twoFactorCodeHash = undefined;
+        user.twoFactorExpires = undefined;
+      }
+      await user.save();
+      return NextResponse.json({ error: 'Código inválido ou expirado.' }, { status: 401 });
+    }
+
+    const adminEmails = configuredAdminEmails();
+    const isAdmin = adminEmails.includes(email) || user.role === 'admin';
+    user.twoFactorCodeHash = undefined;
+    user.twoFactorExpires = undefined;
+    user.twoFactorAttempts = 0;
+    await user.save();
+
+    await createSession({
+      userId: String(user._id),
+      email,
+      role: isAdmin ? 'admin' : 'customer',
+      name: user.name || email.split('@')[0],
+    });
+
+    return NextResponse.json({
+      success: true,
+      role: isAdmin ? 'admin' : 'customer',
+      redirectTo: isAdmin ? '/admin' : '/perfil',
+    });
+  } catch {
+    return NextResponse.json({ error: 'Erro interno de autenticação. Tente novamente mais tarde.' }, { status: 500 });
   }
 }

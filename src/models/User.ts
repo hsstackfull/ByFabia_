@@ -5,10 +5,9 @@ const UserSchema = new Schema({
   email: { type: String, required: true, unique: true, lowercase: true },
   role: { type: String, enum: ['customer', 'admin'], default: 'customer' },
   authProvider: { type: String, enum: ['email', 'google', 'apple'], default: 'email' },
-  // Gostos e Preferências do Cliente (Otimização de Perfil)
   preferences: {
-    favoriteYarns: [{ type: String }], // ex: Algodão Egípcio, Seda Pura
-    favoriteColors: [{ type: String }], // ex: Cru, Preto Profundo
+    favoriteYarns: [{ type: String }],
+    favoriteColors: [{ type: String }],
     savedMeasurements: {
       bust: Number,
       waist: Number,
@@ -19,11 +18,15 @@ const UserSchema = new Schema({
     viewedProducts: [{ type: String }],
   },
   lgpdConsent: {
-    accepted: { type: Boolean, required: true, default: true },
-    acceptedAt: { type: Date, default: Date.now },
+    accepted: { type: Boolean, required: true, default: false },
+    acceptedAt: { type: Date },
   },
-  twoFactorCode: { type: String },
-  twoFactorExpires: { type: Date },
+  twoFactorCodeHash: { type: String, select: false },
+  twoFactorExpires: { type: Date, select: false },
+  twoFactorAttempts: { type: Number, default: 0, select: false },
+  twoFactorSentAt: { type: Date, select: false },
+  twoFactorWindowStartedAt: { type: Date, select: false },
+  twoFactorWindowCount: { type: Number, default: 0, select: false },
 }, { timestamps: true });
 
 export default models.User || mongoose.model('User', UserSchema);
