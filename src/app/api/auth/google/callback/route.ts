@@ -48,6 +48,20 @@ export async function GET(req: Request) {
     });
 
     if (!tokenRes.ok) {
+      // Log only Google's structured error fields. Never log authorization codes,
+      // client secrets, access tokens, refresh tokens, or the full request body.
+      let googleError: { error?: string; error_description?: string } = {};
+      try {
+        googleError = await tokenRes.json();
+      } catch {
+        googleError = {};
+      }
+      console.error('[GOOGLE OAUTH TOKEN EXCHANGE]', {
+        status: tokenRes.status,
+        error: googleError.error || 'unknown_error',
+        description: googleError.error_description || 'No description returned',
+        redirectUri,
+      });
       return NextResponse.redirect(new URL('/login?error=google_token_failed', req.url));
     }
 
