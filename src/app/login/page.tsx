@@ -52,8 +52,8 @@ function LoginContent() {
     setStep('email');
   }
 
-  async function handleSendCode(e: React.FormEvent) {
-    e.preventDefault();
+  async function handleSendCode(e?: React.FormEvent) {
+    e?.preventDefault();
     if (!checkTermsBeforeContinue()) return;
     setLoading(true);
     setMessage('');
