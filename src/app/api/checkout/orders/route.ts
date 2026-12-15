@@ -3,7 +3,6 @@ import { NextRequest, NextResponse } from 'next/server';
 import mongoose from 'mongoose';
 import { connectDB } from '@/lib/mongodb';
 import { getSession } from '@/lib/auth';
-import Order from '@/models/Order';
 
 export const runtime = 'nodejs';
 
@@ -139,7 +138,7 @@ export async function POST(req: NextRequest) {
     const total = Number((subtotal + shippingCost).toFixed(2));
 
     const orderNumber = randomUUID();
-    const order = await Order.create({
+    const order = await mongoose.model('Order').create({
       orderNumber,
       customerEmail: session.email.toLowerCase(),
       customerName,
@@ -167,7 +166,7 @@ export async function POST(req: NextRequest) {
         (!paymentMethodPayload.id || !paymentMethodPayload.token ||
          !Number.isInteger(Number(paymentMethodPayload.installments)) ||
          Number(paymentMethodPayload.installments) < 1 || Number(paymentMethodPayload.installments) > 12)) {
-      await Order.deleteOne({ _id: order._id });
+      await mongoose.model('Order').deleteOne({ _id: order._id }).exec();
       return NextResponse.json({ error: 'Dados do cartão incompletos. Confira os dados e tente novamente.' }, { status: 400 });
     }
 
@@ -203,7 +202,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Não foi possível iniciar o pagamento. Revise os dados e tente novamente.' }, { status: 502 });
     }
 
-    await Order.updateOne({ _id: order._id }, { $set: { mercadoPagoOrderId: String(mpData.id) } });
+    await mongoose.model('Order').updateOne({ _id: order._id }, { $set: { mercadoPagoOrderId: String(mpData.id) } }).exec();
     const transaction = mpData.transactions?.payments?.[0] || {};
     const method = transaction.payment_method || {};
 
