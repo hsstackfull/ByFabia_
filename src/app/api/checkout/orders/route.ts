@@ -197,7 +197,7 @@ export async function POST(req: NextRequest) {
     });
     const mpData: any = await mpResponse.json().catch(() => null);
     if (!mpResponse.ok || !mpData?.id) {
-      await Order.deleteOne({ _id: order._id });
+      await mongoose.model('Order').deleteOne({ _id: order._id }).exec();
       console.error('[CHECKOUT] Mercado Pago recusou criação da order:', mpResponse.status, mpData?.message || mpData?.error);
       return NextResponse.json({ error: 'Não foi possível iniciar o pagamento. Revise os dados e tente novamente.' }, { status: 502 });
     }
