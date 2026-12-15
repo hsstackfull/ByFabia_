@@ -3,13 +3,9 @@ import { cookies } from 'next/headers';
 import crypto from 'crypto';
 
 function getBaseUrl(req: Request) {
-  const envUrl = process.env.NEXT_PUBLIC_APP_URL?.trim();
-  if (envUrl) return envUrl.replace(/\/$/, '');
-  const origin = req.headers.get('origin');
-  if (origin) return origin.replace(/\/$/, '');
-  const host = req.headers.get('host') || 'byfabia-store.vercel.app';
-  const protocol = host.includes('localhost') ? 'http' : 'https';
-  return `${protocol}://${host}`;
+  // Keep the OAuth state cookie and callback on the exact host that started the flow.
+  // This avoids state mismatches between Vercel's per-deployment and branch aliases.
+  return new URL(req.url).origin;
 }
 
 export async function GET(req: Request) {
