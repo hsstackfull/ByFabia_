@@ -20,7 +20,7 @@ const clean = (value: unknown, max = 120) =>
 
 function validCpf(value: string): boolean {
   const cpf = value.replace(/\D/g, '');
-  if (cpf.length !== 11 || /^(\d)\\1{10}$/.test(cpf)) return false;
+  if (cpf.length !== 11 || /^(\d)\1{10}$/.test(cpf)) return false;
   const digit = (base: string, factor: number) => {
     let sum = 0;
     for (const char of base) sum += Number(char) * factor--;
