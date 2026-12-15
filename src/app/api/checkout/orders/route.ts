@@ -3,8 +3,6 @@ import { NextRequest, NextResponse } from 'next/server';
 import mongoose from 'mongoose';
 import { connectDB } from '@/lib/mongodb';
 import { getSession } from '@/lib/auth';
-import Product from '@/models/Product';
-import StoreSettings from '@/models/StoreSettings';
 import Order from '@/models/Order';
 
 export const runtime = 'nodejs';
@@ -99,7 +97,7 @@ export async function POST(req: NextRequest) {
     }
 
     const ids = [...new Set(normalized.map((item) => item.productId))];
-    const products: any[] = await Product.find({ _id: { $in: ids }, active: true }).lean();
+    const products: any[] = await mongoose.model('Product').find({ _id: { $in: ids }, active: true }).lean().exec();
     if (products.length !== ids.length) {
       return NextResponse.json({ error: 'Um produto não está mais disponível.' }, { status: 409 });
     }
@@ -133,7 +131,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Total do pedido inválido.' }, { status: 400 });
     }
 
-    const settings: any = await StoreSettings.findOne({ key: 'default' }).lean();
+    const settings: any = await mongoose.model('StoreSettings').findOne({ key: 'default' }).lean().exec();
     const freeShippingMin = Number(settings?.freeShippingMin ?? 2500);
     const hasFreeItem = normalized.some((item) => Boolean((byId.get(item.productId) as any)?.freeShippingEligible));
     const freeShipping = subtotal >= freeShippingMin || hasFreeItem;
