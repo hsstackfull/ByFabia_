@@ -15,7 +15,8 @@ export async function GET(req: Request) {
   }
 
   const state = crypto.randomBytes(16).toString('hex');
-  cookies().set('byfabia_oauth_state', state, {
+  const cookieStore = await cookies();
+  cookieStore.set('byfabia_oauth_state', state, {
     httpOnly: true,
     secure: process.env.NODE_ENV === 'production',
     sameSite: 'lax',
