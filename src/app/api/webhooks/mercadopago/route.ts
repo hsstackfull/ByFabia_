@@ -13,34 +13,37 @@ function isValidSignature(
 ): boolean {
   if (!signatureHeader || !requestId || !dataId) return false;
 
-  const parts = Object.fromEntries(
+  const fields = Object.fromEntries(
     signatureHeader.split(',').map((part) => {
       const [key, ...value] = part.trim().split('=');
       return [key, value.join('=')];
     }),
   );
-  const timestamp = parts.ts;
-  const receivedHash = parts.v1;
+  const timestamp = fields.ts;
+  const receivedHash = fields.v1;
+  if (!timestamp || !/^\d+$/.test(timestamp) || !/^[a-f0-9]{64}$/i.test(receivedHash || '')) return false;
 
-  if (!timestamp || !/^[a-f0-9]{64}$/i.test(receivedHash || '')) return false;
+  // Mercado Pago sends ts in milliseconds for Orders notifications.
+  const timestampMs = Number(timestamp);
+  if (!Number.isSafeInteger(timestampMs) || Math.abs(Date.now() - timestampMs) > 5 * 60 * 1000) return false;
 
-  const manifest = `id:${dataId};request-id:${requestId};ts:${timestamp};`;
+  const manifest = `id:${dataId.toLowerCase()};request-id:${requestId};ts:${timestamp};`;
   const expectedHash = createHmac('sha256', secret).update(manifest).digest();
   const received = Buffer.from(receivedHash, 'hex');
-
   return received.length === expectedHash.length && timingSafeEqual(received, expectedHash);
 }
 
 export async function POST(request: Request) {
   const secret = process.env.MERCADOPAGO_WEBHOOK_SECRET;
   const accessToken = process.env.MERCADOPAGO_ACCESS_TOKEN;
-
-  if (!secret || !accessToken) {
+  if (!secret || !accessToken || !process.env.MONGODB_URI) {
     return NextResponse.json({ error: 'Webhook não configurado.' }, { status: 503 });
   }
 
   const url = new URL(request.url);
   const dataId = url.searchParams.get('data.id');
+  const topic = url.searchParams.get('type');
+  if (topic !== 'order') return NextResponse.json({ received: true, ignored: true });
   const requestId = request.headers.get('x-request-id');
   const signature = request.headers.get('x-signature');
 
@@ -48,55 +51,50 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Assinatura inválida.' }, { status: 401 });
   }
 
-  const topic = url.searchParams.get('type');
-  if (topic && topic !== 'order') {
-    return NextResponse.json({ received: true, ignored: true });
-  }
-
   try {
     const response = await fetch(
       `https://api.mercadopago.com/v1/orders/${encodeURIComponent(dataId)}`,
-      {
-        headers: { Authorization: `Bearer ${accessToken}` },
-        cache: 'no-store',
-      },
+      { headers: { Authorization: `Bearer ${accessToken}` }, cache: 'no-store' },
     );
-
     if (!response.ok) {
       return NextResponse.json({ error: 'Não foi possível consultar o pedido no Mercado Pago.' }, { status: 502 });
     }
 
     const paymentOrder = await response.json();
     const externalReference = paymentOrder.external_reference;
-
     if (typeof externalReference !== 'string' || !externalReference) {
       return NextResponse.json({ received: true, ignored: true });
     }
 
     await connectDB();
-    if (!process.env.MONGODB_URI) {
-      return NextResponse.json({ error: 'Banco de dados não configurado.' }, { status: 503 });
-    }
+    const order = await Order.findOne({ orderNumber: externalReference });
+    if (!order) return NextResponse.json({ error: 'Pedido interno não localizado.' }, { status: 503 });
+
+    // Never approve based only on the notification. Verify the fetched resource,
+    // currency and full paid amount against the immutable internal order total.
+    const expectedAmount = Number(order.totalAmount);
+    const paidAmount = Number(paymentOrder.total_paid_amount);
+    const totalAmount = Number(paymentOrder.total_amount);
+    const isExactPaidOrder =
+      paymentOrder.status === 'processed' &&
+      paymentOrder.currency_id === 'BRL' &&
+      Number.isFinite(expectedAmount) &&
+      Number.isFinite(paidAmount) &&
+      Number.isFinite(totalAmount) &&
+      Math.abs(paidAmount - expectedAmount) < 0.01 &&
+      Math.abs(totalAmount - expectedAmount) < 0.01;
 
     const update: Record<string, unknown> = { mercadoPagoOrderId: dataId };
-    if (paymentOrder.status === 'processed') {
+    if (isExactPaidOrder) {
       update.paymentStatus = 'APROVADO';
     } else if (paymentOrder.status === 'refunded') {
       update.paymentStatus = 'ESTORNADO';
+    } else if (order.paymentStatus !== 'APROVADO') {
+      // Preserve PENDENTE for failed, canceled, expired or in-process orders.
+      update.paymentStatus = 'PENDENTE';
     }
 
-    const order = await Order.findOneAndUpdate(
-      { orderNumber: externalReference },
-      { $set: update },
-      { new: true },
-    );
-
-    if (!order) {
-      // Retornar erro permite que o Mercado Pago tente novamente caso o pedido
-      // ainda esteja sendo persistido pela aplicação.
-      return NextResponse.json({ error: 'Pedido interno ainda não localizado.' }, { status: 503 });
-    }
-
+    await Order.updateOne({ _id: order._id }, { $set: update });
     return NextResponse.json({ received: true });
   } catch {
     return NextResponse.json({ error: 'Falha ao processar notificação.' }, { status: 500 });
