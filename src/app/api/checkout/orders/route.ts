@@ -159,7 +159,7 @@ export async function POST(req: NextRequest) {
 
     if (paymentMethod === 'credit_card' &&
         (!paymentMethodPayload.id || !paymentMethodPayload.token ||
-         !Number.isInteger(paymentMethodPayload.installments) ||
+         !Number.isInteger(Number(paymentMethodPayload.installments)) ||
          Number(paymentMethodPayload.installments) < 1 || Number(paymentMethodPayload.installments) > 12)) {
       await Order.deleteOne({ _id: order._id });
       return NextResponse.json({ error: 'Dados do cartão incompletos. Confira os dados e tente novamente.' }, { status: 400 });
