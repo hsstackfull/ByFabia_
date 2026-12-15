@@ -22,8 +22,8 @@ const clean = (value: unknown, max = 120) =>
   typeof value === 'string' ? value.trim().slice(0, max) : '';
 
 function validCpf(value: string): boolean {
-  const cpf = value.replace(/\\D/g, '');
-  if (cpf.length !== 11 || /^(\\d)\\1{10}$/.test(cpf)) return false;
+  const cpf = value.replace(/\D/g, '');
+  if (cpf.length !== 11 || /^(\d)\\1{10}$/.test(cpf)) return false;
   const digit = (base: string, factor: number) => {
     let sum = 0;
     for (const char of base) sum += Number(char) * factor--;
@@ -48,7 +48,10 @@ export async function POST(req: NextRequest) {
 
     const body = await req.json();
     const items = body?.items as CheckoutItem[];
-    const paymentMethod = clean(body?.paymentMethod, 20);\n    if (body?.termsAccepted !== true) {\n      return NextResponse.json({ error: 'É necessário aceitar os termos da compra.' }, { status: 400 });\n    }
+    const paymentMethod = clean(body?.paymentMethod, 20);
+    if (body?.termsAccepted !== true) {
+      return NextResponse.json({ error: 'É necessário aceitar os termos da compra.' }, { status: 400 });
+    }
     if (!Array.isArray(items) || items.length < 1 || items.length > 20) {
       return NextResponse.json({ error: 'Sacola inválida.' }, { status: 400 });
     }
@@ -63,7 +66,7 @@ export async function POST(req: NextRequest) {
     const customerName = clean(user.name, 120);
     const customerCpf = clean(user.cpf, 14);
     const address = user.address || {};
-    const cep = clean(address.cep, 9).replace(/\\D/g, '');
+    const cep = clean(address.cep, 9).replace(/\D/g, '');
     const street = clean(address.street, 120);
     const number = clean(address.number, 20);
     const neighborhood = clean(address.neighborhood, 80);
@@ -137,7 +140,7 @@ export async function POST(req: NextRequest) {
       orderNumber,
       customerEmail: session.email.toLowerCase(),
       customerName,
-      customerCpf: customerCpf.replace(/\\D/g, ''),
+      customerCpf: customerCpf.replace(/\D/g, ''),
       items: orderItems,
       shipping: {
         cep, address: [street, number, neighborhood, city, state].join(', '),
