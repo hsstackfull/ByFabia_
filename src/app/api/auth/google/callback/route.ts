@@ -80,8 +80,8 @@ export async function GET(req: Request) {
       return NextResponse.redirect(new URL('/login?error=google_email_missing', req.url));
     }
 
-    const adminEmail = (process.env.ADMIN_EMAIL || 'pd.hsantos24@gmail.com').toLowerCase();
-    const isAdmin = email === adminEmail;
+    const adminEmails = (process.env.ADMIN_EMAIL || '').split(',').map((value) => value.trim().toLowerCase()).filter(Boolean);
+    const isAdmin = adminEmails.includes(email);
     const displayName =
       String(profile.name || '').trim() || (isAdmin ? 'Fabia Admin' : email.split('@')[0]);
 
