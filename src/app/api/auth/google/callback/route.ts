@@ -66,7 +66,7 @@ export async function GET(req: Request) {
 
     const profile = await userInfoRes.json();
     const email = String(profile.email || '').toLowerCase().trim();
-    if (!email) {
+    if (!email || profile.verified_email !== true) {
       return NextResponse.redirect(new URL('/login?error=google_email_missing', req.url));
     }
 
@@ -75,30 +75,29 @@ export async function GET(req: Request) {
     const displayName =
       String(profile.name || '').trim() || (isAdmin ? 'Fabia Admin' : email.split('@')[0]);
 
-    if (process.env.MONGODB_URI) {
-      try {
-        await connectDB();
-        await User.findOneAndUpdate(
-          { email },
-          {
-            $set: {
-              name: displayName,
-              email,
-              role: isAdmin ? 'admin' : 'customer',
-              authProvider: 'google',
-              'lgpdConsent.accepted': true,
-              'lgpdConsent.acceptedAt': new Date(),
-            },
-          },
-          { upsert: true, new: true }
-        );
-      } catch (dbErr) {
-        console.error('[GOOGLE AUTH BYFABIA] Aviso ao sincronizar usuário no MongoDB:', dbErr);
-      }
+    if (!process.env.MONGODB_URI) {
+      return NextResponse.redirect(new URL('/login?error=google_auth_error', req.url));
     }
 
+    await connectDB();
+    const dbUser = await User.findOneAndUpdate(
+      { email },
+      {
+        $set: {
+          name: displayName,
+          email,
+          role: isAdmin ? 'admin' : 'customer',
+          authProvider: 'google',
+          'lgpdConsent.accepted': true,
+          'lgpdConsent.acceptedAt': new Date(),
+        },
+      },
+      { upsert: true, new: true, setDefaultsOnInsert: true }
+    ).exec();
+    if (!dbUser?._id) throw new Error('Não foi possível persistir o usuário Google.');
+
     await createSession({
-      userId: isAdmin ? 'admin-master' : `google-${profile.id || Date.now()}`,
+      userId: String(dbUser._id),
       email,
       role: isAdmin ? 'admin' : 'customer',
       name: displayName,
