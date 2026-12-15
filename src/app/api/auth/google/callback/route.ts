@@ -8,13 +8,9 @@ import UserModel from '@/models/User';
 const User = UserModel as unknown as Model<any>;
 
 function getBaseUrl(req: Request) {
-  const envUrl = process.env.NEXT_PUBLIC_APP_URL?.trim();
-  if (envUrl) return envUrl.replace(/\/$/, '');
-  const origin = req.headers.get('origin');
-  if (origin) return origin.replace(/\/$/, '');
-  const host = req.headers.get('host') || 'byfabia-store.vercel.app';
-  const protocol = host.includes('localhost') ? 'http' : 'https';
-  return `${protocol}://${host}`;
+  // Keep the OAuth state cookie and callback on the exact host that started the flow.
+  // This avoids state mismatches between Vercel's per-deployment and branch aliases.
+  return new URL(req.url).origin;
 }
 
 export async function GET(req: Request) {
@@ -52,6 +48,20 @@ export async function GET(req: Request) {
     });
 
     if (!tokenRes.ok) {
+      // Log only Google's structured error fields. Never log authorization codes,
+      // client secrets, access tokens, refresh tokens, or the full request body.
+      let googleError: { error?: string; error_description?: string } = {};
+      try {
+        googleError = await tokenRes.json();
+      } catch {
+        googleError = {};
+      }
+      console.error('[GOOGLE OAUTH TOKEN EXCHANGE]', {
+        status: tokenRes.status,
+        error: googleError.error || 'unknown_error',
+        description: googleError.error_description || 'No description returned',
+        redirectUri,
+      });
       return NextResponse.redirect(new URL('/login?error=google_token_failed', req.url));
     }
 
@@ -66,7 +76,7 @@ export async function GET(req: Request) {
 
     const profile = await userInfoRes.json();
     const email = String(profile.email || '').toLowerCase().trim();
-    if (!email) {
+    if (!email || profile.verified_email !== true) {
       return NextResponse.redirect(new URL('/login?error=google_email_missing', req.url));
     }
 
@@ -75,30 +85,29 @@ export async function GET(req: Request) {
     const displayName =
       String(profile.name || '').trim() || (isAdmin ? 'Fabia Admin' : email.split('@')[0]);
 
-    if (process.env.MONGODB_URI) {
-      try {
-        await connectDB();
-        await User.findOneAndUpdate(
-          { email },
-          {
-            $set: {
-              name: displayName,
-              email,
-              role: isAdmin ? 'admin' : 'customer',
-              authProvider: 'google',
-              'lgpdConsent.accepted': true,
-              'lgpdConsent.acceptedAt': new Date(),
-            },
-          },
-          { upsert: true, new: true }
-        );
-      } catch (dbErr) {
-        console.error('[GOOGLE AUTH BYFABIA] Aviso ao sincronizar usuário no MongoDB:', dbErr);
-      }
+    if (!process.env.MONGODB_URI) {
+      return NextResponse.redirect(new URL('/login?error=google_auth_error', req.url));
     }
 
+    await connectDB();
+    const dbUser = await User.findOneAndUpdate(
+      { email },
+      {
+        $set: {
+          name: displayName,
+          email,
+          role: isAdmin ? 'admin' : 'customer',
+          authProvider: 'google',
+          'lgpdConsent.accepted': true,
+          'lgpdConsent.acceptedAt': new Date(),
+        },
+      },
+      { upsert: true, new: true, setDefaultsOnInsert: true }
+    ).exec();
+    if (!dbUser?._id) throw new Error('Não foi possível persistir o usuário Google.');
+
     await createSession({
-      userId: isAdmin ? 'admin-master' : `google-${profile.id || Date.now()}`,
+      userId: String(dbUser._id),
       email,
       role: isAdmin ? 'admin' : 'customer',
       name: displayName,
