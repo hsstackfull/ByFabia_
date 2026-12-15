@@ -43,7 +43,7 @@ export default function HomePage() {
   const [storeProducts, setStoreProducts] = useState<CrochetProduct[]>(CATALOG_PRODUCTS);
   const [freeShippingGoal, setFreeShippingGoal] = useState(2500);
 
-  useEffect(() => {
+  useEffect(() => {\n    try {\n      const saved = localStorage.getItem('byfabia_cart');\n      if (saved) {\n        const parsed = JSON.parse(saved);\n        if (Array.isArray(parsed)) setCart(parsed);\n      }\n    } catch {}\n  }, []);\n\n  useEffect(() => {\n    try { localStorage.setItem('byfabia_cart', JSON.stringify(cart)); } catch {}\n  }, [cart]);\n\n  useEffect(() => {
     let active = true;
     async function loadStoreCatalog() {
       try {
