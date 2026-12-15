@@ -3,7 +3,6 @@ import { NextRequest, NextResponse } from 'next/server';
 import mongoose from 'mongoose';
 import { connectDB } from '@/lib/mongodb';
 import { getSession } from '@/lib/auth';
-import User from '@/models/User';
 import Product from '@/models/Product';
 import StoreSettings from '@/models/StoreSettings';
 import Order from '@/models/Order';
@@ -62,7 +61,11 @@ export async function POST(req: NextRequest) {
     await connectDB();
     // Resolve the registered model by name to avoid the union type produced by
     // mongoose.models.User | mongoose.model() in this project's model export.
-    const user = await mongoose.model('User').findOne({ email: session.email.toLowerCase() }).lean();
+    const user = (await mongoose.model('User').findOne({ email: session.email.toLowerCase() }).lean().exec()) as unknown as {
+      name?: unknown;
+      cpf?: unknown;
+      address?: Record<string, unknown>;
+    } | null;
     if (!user) return NextResponse.json({ error: 'Perfil não localizado.' }, { status: 404 });
 
     const customerName = clean(user.name, 120);
