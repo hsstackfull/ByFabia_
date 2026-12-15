@@ -17,9 +17,10 @@ export async function GET(req: Request) {
   const url = new URL(req.url);
   const code = url.searchParams.get('code');
   const state = url.searchParams.get('state');
-  const savedState = cookies().get('byfabia_oauth_state')?.value;
+  const cookieStore = await cookies();
+  const savedState = cookieStore.get('byfabia_oauth_state')?.value;
 
-  cookies().delete('byfabia_oauth_state');
+  cookieStore.delete('byfabia_oauth_state');
 
   if (!code || !state || !savedState || state !== savedState) {
     return NextResponse.redirect(new URL('/login?error=invalid_oauth_state', req.url));
