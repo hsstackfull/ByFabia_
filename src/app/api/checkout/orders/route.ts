@@ -48,7 +48,7 @@ export async function POST(req: NextRequest) {
 
     const body = await req.json();
     const items = body?.items as CheckoutItem[];
-    const paymentMethod = clean(body?.paymentMethod, 20);
+    const paymentMethod = clean(body?.paymentMethod, 20);\n    if (body?.termsAccepted !== true) {\n      return NextResponse.json({ error: 'É necessário aceitar os termos da compra.' }, { status: 400 });\n    }
     if (!Array.isArray(items) || items.length < 1 || items.length > 20) {
       return NextResponse.json({ error: 'Sacola inválida.' }, { status: 400 });
     }
