@@ -13,7 +13,7 @@
     "jose": "^5.9.6",
     "lucide-react": "^0.460.0",
     "mongoose": "^8.8.3",
-    "next": "14.2.25",
+    "next": "15.5.29",
     "nodemailer": "^6.9.16",
     "postcss": "^8.4.49",
     "react": "^18.3.1",
