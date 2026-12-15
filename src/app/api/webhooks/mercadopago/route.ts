@@ -1,7 +1,7 @@
 import { createHmac, timingSafeEqual } from 'crypto';
 import { NextResponse } from 'next/server';
+import mongoose from 'mongoose';
 import { connectDB } from '@/lib/mongodb';
-import Order from '@/models/Order';
 
 export const runtime = 'nodejs';
 
@@ -67,7 +67,7 @@ export async function POST(request: Request) {
     }
 
     await connectDB();
-    const order = await Order.findOne({ orderNumber: externalReference });
+    const order = await mongoose.model('Order').findOne({ orderNumber: externalReference }).exec();
     if (!order) return NextResponse.json({ error: 'Pedido interno não localizado.' }, { status: 503 });
 
     // Never approve based only on the notification. Verify the fetched resource,
@@ -94,7 +94,7 @@ export async function POST(request: Request) {
       update.paymentStatus = 'PENDENTE';
     }
 
-    await Order.updateOne({ _id: order._id }, { $set: update });
+    await mongoose.model('Order').updateOne({ _id: order._id }, { $set: update }).exec();
     return NextResponse.json({ received: true });
   } catch {
     return NextResponse.json({ error: 'Falha ao processar notificação.' }, { status: 500 });
