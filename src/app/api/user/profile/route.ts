@@ -1,63 +1,33 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { cookies } from 'next/headers';
 import { connectDB } from '@/lib/mongodb';
+import { getSession } from '@/lib/auth';
 import User from '@/models/User';
 
 const UserModel = User as any;
 
-function extractEmailFromTokenString(raw: string): string | null {
-  if (!raw) return null;
-  const trimmed = decodeURIComponent(raw).trim();
-
-  if (trimmed.includes('@') && !trimmed.startsWith('{') && !trimmed.includes('.')) {
-    return trimmed.toLowerCase();
-  }
-
-  try {
-    const parsed = JSON.parse(trimmed);
-    if (parsed?.email) return String(parsed.email).toLowerCase().trim();
-    if (parsed?.user?.email) return String(parsed.user.email).toLowerCase().trim();
-  } catch {}
-
-  const parts = trimmed.split('.');
-  const candidates = parts.length === 3 ? [parts[1]] : [trimmed];
-
-  for (const part of candidates) {
-    try {
-      const normalized = part.replace(/-/g, '+').replace(/_/g, '/');
-      const padded = normalized.padEnd(normalized.length + ((4 - (normalized.length % 4)) % 4), '=');
-      const decoded = JSON.parse(Buffer.from(padded, 'base64').toString('utf-8'));
-      if (decoded?.email) return String(decoded.email).toLowerCase().trim();
-      if (decoded?.user?.email) return String(decoded.user.email).toLowerCase().trim();
-    } catch {}
-  }
-
-  return null;
+function text(value: unknown, maxLength: number): string {
+  return typeof value === 'string' ? value.trim().slice(0, maxLength) : '';
 }
 
-async function getAuthenticatedEmail(): Promise<string | null> {
-  const cookieStore = cookies();
-  const preferredNames = ['byfabia_session', 'session', 'auth_session', 'user_session', 'token', 'auth_token'];
+function stringList(value: unknown, maxItems: number, maxLength: number): string[] {
+  if (!Array.isArray(value)) return [];
+  return value
+    .filter((item): item is string => typeof item === 'string')
+    .slice(0, maxItems)
+    .map((item) => item.trim().slice(0, maxLength))
+    .filter(Boolean);
+}
 
-  for (const name of preferredNames) {
-    const val = cookieStore.get(name)?.value;
-    const email = val ? extractEmailFromTokenString(val) : null;
-    if (email) return email;
-  }
-
-  for (const c of cookieStore.getAll()) {
-    const email = extractEmailFromTokenString(c.value);
-    if (email) return email;
-  }
-
-  return null;
+async function authenticatedEmail(): Promise<string | null> {
+  const session = await getSession();
+  return session?.email?.toLowerCase() ?? null;
 }
 
 export async function GET() {
   try {
-    const email = await getAuthenticatedEmail();
+    const email = await authenticatedEmail();
     if (!email) {
-      return NextResponse.json({ error: 'Sessão não encontrada. Faça login novamente.' }, { status: 401 });
+      return NextResponse.json({ error: 'Sessão inválida. Faça login novamente.' }, { status: 401 });
     }
 
     await connectDB();
@@ -94,58 +64,60 @@ export async function GET() {
         },
       },
     });
-  } catch (err: any) {
-    return NextResponse.json({ error: err.message || 'Erro ao carregar perfil' }, { status: 500 });
+  } catch {
+    return NextResponse.json({ error: 'Erro ao carregar perfil.' }, { status: 500 });
   }
 }
 
 export async function PUT(req: NextRequest) {
   try {
-    const email = await getAuthenticatedEmail();
+    const email = await authenticatedEmail();
     if (!email) {
-      return NextResponse.json({ error: 'Sessão não encontrada. Faça login novamente.' }, { status: 401 });
+      return NextResponse.json({ error: 'Sessão inválida. Faça login novamente.' }, { status: 401 });
     }
 
     const body = await req.json();
-    const name = String(body.name || '').trim();
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return NextResponse.json({ error: 'Dados inválidos.' }, { status: 400 });
+    }
+
+    const name = text(body.name, 120);
     if (name.length < 2) {
       return NextResponse.json({ error: 'Informe seu nome completo.' }, { status: 400 });
     }
 
-    const favoriteYarns = Array.isArray(body.preferences?.favoriteYarns)
-      ? body.preferences.favoriteYarns.map((y: any) => String(y))
-      : [];
-    const favoriteColors = Array.isArray(body.preferences?.favoriteColors)
-      ? body.preferences.favoriteColors.map((c: any) => String(c))
-      : [];
+    const favoriteYarns = stringList(body.preferences?.favoriteYarns, 20, 60);
+    const favoriteColors = stringList(body.preferences?.favoriteColors, 20, 40);
 
     const measurements = {
-      bust: String(body.measurements?.bust ?? '').trim(),
-      waist: String(body.measurements?.waist ?? '').trim(),
-      hips: String(body.measurements?.hips ?? '').trim(),
+      bust: text(body.measurements?.bust, 10),
+      waist: text(body.measurements?.waist, 10),
+      hips: text(body.measurements?.hips, 10),
     };
 
     const address = {
-      cep: String(body.address?.cep ?? '').trim(),
-      street: String(body.address?.street ?? '').trim(),
-      number: String(body.address?.number ?? '').trim(),
-      complement: String(body.address?.complement ?? '').trim(),
-      neighborhood: String(body.address?.neighborhood ?? '').trim(),
-      city: String(body.address?.city ?? '').trim(),
-      state: String(body.address?.state ?? '').trim().toUpperCase(),
+      cep: text(body.address?.cep, 9),
+      street: text(body.address?.street, 120),
+      number: text(body.address?.number, 20),
+      complement: text(body.address?.complement, 80),
+      neighborhood: text(body.address?.neighborhood, 80),
+      city: text(body.address?.city, 80),
+      state: text(body.address?.state, 2).toUpperCase(),
     };
 
-    await connectDB();
+    const phone = text(body.phone, 24);
+    const cpf = text(body.cpf, 14);
+    const notes = text(body.notes, 1000);
 
+    await connectDB();
     const updated: any = await UserModel.findOneAndUpdate(
       { email },
       {
         $set: {
-          email,
           name,
-          phone: String(body.phone ?? '').trim(),
-          cpf: String(body.cpf ?? '').trim(),
-          notes: String(body.notes ?? '').trim(),
+          phone,
+          cpf,
+          notes,
           address,
           measurements,
           'preferences.favoriteYarns': favoriteYarns,
@@ -156,14 +128,14 @@ export async function PUT(req: NextRequest) {
       { new: true, upsert: true, strict: false }
     ).lean();
 
-    const response = NextResponse.json({
+    return NextResponse.json({
       ok: true,
       profile: {
         email: updated?.email || email,
         name: updated?.name || name,
-        phone: updated?.phone || '',
-        cpf: updated?.cpf || '',
-        notes: updated?.notes || '',
+        phone: updated?.phone || phone,
+        cpf: updated?.cpf || cpf,
+        notes: updated?.notes || notes,
         address: updated?.address || address,
         measurements: updated?.measurements || measurements,
         preferences: {
@@ -172,25 +144,7 @@ export async function PUT(req: NextRequest) {
         },
       },
     });
-
-    const cookieStore = cookies();
-    const existingRaw = cookieStore.get('byfabia_session')?.value;
-    if (existingRaw) {
-      try {
-        const sessionObj = JSON.parse(existingRaw);
-        sessionObj.name = name;
-        response.cookies.set('byfabia_session', JSON.stringify(sessionObj), {
-          httpOnly: true,
-          secure: process.env.NODE_ENV === 'production',
-          sameSite: 'lax',
-          path: '/',
-          maxAge: 60 * 60 * 24 * 30,
-        });
-      } catch {}
-    }
-
-    return response;
-  } catch (err: any) {
-    return NextResponse.json({ error: err.message || 'Erro ao salvar perfil' }, { status: 500 });
+  } catch {
+    return NextResponse.json({ error: 'Erro ao salvar perfil.' }, { status: 500 });
   }
 }

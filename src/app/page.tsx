@@ -29,6 +29,7 @@ export default function HomePage() {
   const [searchQuery, setSearchQuery] = useState('');
   const [cartOpen, setCartOpen] = useState(false);
   const [cart, setCart] = useState<CartItem[]>([]);
+  const [cartLoaded, setCartLoaded] = useState(false);
   const [selectedProduct, setSelectedProduct] = useState<CrochetProduct | null>(null);
   const [selectedSize, setSelectedSize] = useState('M');
   const [selectedColor, setSelectedColor] = useState('Cru Natural');
@@ -42,6 +43,22 @@ export default function HomePage() {
   const [checkingShipping, setCheckingShipping] = useState(false);
   const [storeProducts, setStoreProducts] = useState<CrochetProduct[]>(CATALOG_PRODUCTS);
   const [freeShippingGoal, setFreeShippingGoal] = useState(2500);
+
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem('byfabia_cart');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) setCart(parsed);
+      }
+    } catch {}
+    setCartLoaded(true);
+  }, []);
+
+  useEffect(() => {
+    if (!cartLoaded) return;
+    try { localStorage.setItem('byfabia_cart', JSON.stringify(cart)); } catch {}
+  }, [cart, cartLoaded]);
 
   useEffect(() => {
     let active = true;

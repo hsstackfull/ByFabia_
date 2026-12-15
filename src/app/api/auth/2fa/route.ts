@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { createHash, randomInt } from 'crypto';
 import nodemailer from 'nodemailer';
 import type { Model } from 'mongoose';
 import { z } from 'zod';
@@ -15,7 +16,6 @@ const requestSchema = z.object({
   lgpdAccepted: z.boolean().optional(),
 });
 
-const otpStore = new Map<string, { code: string; expires: number }>();
 
 function createMailTransport() {
   const host = process.env.SMTP_HOST;
@@ -35,65 +35,34 @@ function createMailTransport() {
   });
 }
 
-async function persistOtp(email: string, code: string, expiresAt: Date) {
-  otpStore.set(email, { code, expires: expiresAt.getTime() });
-
-  if (!process.env.MONGODB_URI) return;
-
-  try {
-    await connectDB();
-    await User.findOneAndUpdate(
-      { email },
-      {
-        $setOnInsert: {
-          name: email.split('@')[0] || 'Cliente',
-        },
-        $set: {
-          email,
-          twoFactorCode: code,
-          twoFactorExpires: expiresAt,
-          'lgpdConsent.accepted': true,
-          'lgpdConsent.acceptedAt': new Date(),
-        },
+async function persistOtp(email: string, codeHash: string, expiresAt: Date) {
+  if (!process.env.MONGODB_URI) throw new Error('MONGODB_NOT_CONFIGURED');
+  await connectDB();
+  await User.findOneAndUpdate(
+    { email },
+    {
+      $setOnInsert: { name: email.split('@')[0] || 'Cliente' },
+      $set: {
+        email,
+        twoFactorCode: codeHash,
+        twoFactorExpires: expiresAt,
+        'lgpdConsent.accepted': true,
+        'lgpdConsent.acceptedAt': new Date(),
       },
-      { upsert: true, new: true }
-    );
-  } catch (err) {
-    console.error('[2FA BYFABIA] Aviso ao persistir OTP no MongoDB:', err);
-  }
+    },
+    { upsert: true, new: true }
+  ).exec();
 }
 
 async function consumeOtp(email: string, code?: string): Promise<boolean> {
-  if (!code) return false;
-  const now = Date.now();
-
-  if (process.env.MONGODB_URI) {
-    try {
-      await connectDB();
-      const user = await User.findOne({ email });
-      if (
-        user?.twoFactorCode === code &&
-        user?.twoFactorExpires &&
-        new Date(user.twoFactorExpires).getTime() >= now
-      ) {
-        await User.updateOne(
-          { email },
-          { $unset: { twoFactorCode: '', twoFactorExpires: '' } }
-        );
-        otpStore.delete(email);
-        return true;
-      }
-    } catch (err) {
-      console.error('[2FA BYFABIA] Aviso ao consultar OTP no MongoDB:', err);
-    }
-  }
-
-  const mem = otpStore.get(email);
-  if (!mem || mem.expires < now || mem.code !== code) {
-    return false;
-  }
-  otpStore.delete(email);
-  return true;
+  if (!code || !process.env.MONGODB_URI) return false;
+  await connectDB();
+  const codeHash = createHash('sha256').update(code).digest('hex');
+  const result = await User.updateOne(
+    { email, twoFactorCode: codeHash, twoFactorExpires: { $gte: new Date() } },
+    { $unset: { twoFactorCode: '', twoFactorExpires: '' } }
+  ).exec();
+  return result.modifiedCount === 1;
 }
 
 export async function POST(req: Request) {
@@ -119,10 +88,10 @@ export async function POST(req: Request) {
         );
       }
 
-      const generatedCode = Math.floor(100000 + Math.random() * 900000).toString();
+      const generatedCode = randomInt(100000, 1000000).toString();
       const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
 
-      await persistOtp(normalizedEmail, generatedCode, expiresAt);
+      await persistOtp(normalizedEmail, createHash('sha256').update(generatedCode).digest('hex'), expiresAt);
 
       const transporter = createMailTransport();
       const fromAddress =
@@ -147,15 +116,11 @@ export async function POST(req: Request) {
           `,
         });
       } else {
-        console.log(`[2FA BYFABIA] Código gerado para ${normalizedEmail}: ${generatedCode}`);
+        await User.updateOne({ email: normalizedEmail }, { $unset: { twoFactorCode: '', twoFactorExpires: '' } }).exec();
+        return NextResponse.json({ error: 'Envio de e-mail não configurado. Tente novamente mais tarde.' }, { status: 503 });
       }
 
-      return NextResponse.json({
-        message: transporter
-          ? 'Código de verificação enviado para o seu e-mail.'
-          : 'Código gerado em modo de teste.',
-        devHint: transporter ? undefined : generatedCode,
-      });
+      return NextResponse.json({ message: 'Código de verificação enviado para o seu e-mail.' });
     }
 
     if (action === 'verify_code') {
