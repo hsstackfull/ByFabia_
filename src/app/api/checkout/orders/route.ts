@@ -60,7 +60,9 @@ export async function POST(req: NextRequest) {
     }
 
     await connectDB();
-    const user: any = await User.findOne({ email: session.email.toLowerCase() }).lean();
+    // Resolve the registered model by name to avoid the union type produced by
+    // mongoose.models.User | mongoose.model() in this project's model export.
+    const user = await mongoose.model('User').findOne({ email: session.email.toLowerCase() }).lean();
     if (!user) return NextResponse.json({ error: 'Perfil não localizado.' }, { status: 404 });
 
     const customerName = clean(user.name, 120);
