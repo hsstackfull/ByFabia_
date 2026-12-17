@@ -101,7 +101,7 @@ export async function POST(req: Request) {
 }
 
 export async function PUT(req: Request) {
-  if (!(await ensureAdmin())) {
+  if (!(await getCurrentAdmin())) {
     return NextResponse.json({ error: 'Acesso negado.' }, { status: 403 });
   }
 
@@ -147,7 +147,7 @@ export async function PUT(req: Request) {
 }
 
 export async function PATCH(req: Request) {
-  if (!(await ensureAdmin())) {
+  if (!(await getCurrentAdmin())) {
     return NextResponse.json({ error: 'Acesso negado.' }, { status: 403 });
   }
 
@@ -170,7 +170,7 @@ export async function PATCH(req: Request) {
 }
 
 export async function DELETE(req: Request) {
-  if (!(await ensureAdmin())) {
+  if (!(await getCurrentAdmin())) {
     return NextResponse.json({ error: 'Acesso negado.' }, { status: 403 });
   }
 
