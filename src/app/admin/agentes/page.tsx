@@ -1,0 +1,130 @@
+'use client';
+
+import { useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
+import { ArrowLeft, Bot, CircleAlert, Clock3, Plus, RefreshCw, ShieldCheck, Sparkles, X } from 'lucide-react';
+
+type Agent = { id: string; name: string; title: string; description: string; responsibilities: string[]; color: string };
+type Task = { id: string; title: string; description: string; agentId: string; agentName: string; status: string; priority: string; createdAt: string; result?: string };
+
+const statusLabels: Record<string, string> = {
+  queued: 'Na fila', in_progress: 'Em andamento', blocked: 'Bloqueada', completed: 'Concluída', failed: 'Falhou',
+};
+const priorityLabels: Record<string, string> = { low: 'Baixa', normal: 'Normal', high: 'Alta', critical: 'Crítica' };
+
+export default function AgentCommandCenterPage() {
+  const [agents, setAgents] = useState<Agent[]>([]);
+  const [tasks, setTasks] = useState<Task[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [showForm, setShowForm] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [title, setTitle] = useState('');
+  const [description, setDescription] = useState('');
+  const [agentId, setAgentId] = useState('coordinator');
+  const [priority, setPriority] = useState('normal');
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const response = await fetch('/api/admin/agents', { cache: 'no-store' });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'Falha ao carregar os agentes.');
+      setAgents(data.agents || []);
+      setTasks(data.tasks || []);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Falha ao carregar a central.');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => { void load(); }, [load]);
+
+  async function createTask(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setSaving(true);
+    setNotice('');
+    setError('');
+    try {
+      const response = await fetch('/api/admin/agents', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ title, description, agentId, priority }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'Não foi possível registrar a demanda.');
+      setNotice(data.message || 'Demanda registrada.');
+      setTitle('');
+      setDescription('');
+      setShowForm(false);
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Falha ao registrar demanda.');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const queuedCount = tasks.filter((task) => task.status === 'queued').length;
+  const completedCount = tasks.filter((task) => task.status === 'completed').length;
+
+  return (
+    <main className="min-h-screen bg-[#f7f7f5] text-[#171717]">
+      <header className="border-b border-neutral-200 bg-white">
+        <div className="mx-auto flex max-w-7xl items-center justify-between px-5 py-5">
+          <div>
+            <Link href="/admin" className="mb-2 inline-flex items-center gap-2 text-xs uppercase tracking-widest text-neutral-500 hover:text-black"><ArrowLeft size={14}/> Voltar ao painel</Link>
+            <div className="flex items-center gap-3"><Bot size={25}/><div><p className="text-[10px] uppercase tracking-[0.25em] text-neutral-500">BYFABIA • ADMINISTRAÇÃO</p><h1 className="font-serif text-2xl tracking-wide">AI Command Center</h1></div></div>
+          </div>
+          <button onClick={() => void load()} disabled={loading} className="inline-flex items-center gap-2 border border-neutral-300 bg-white px-4 py-2 text-xs uppercase tracking-wider hover:border-black disabled:opacity-50"><RefreshCw size={14} className={loading ? 'animate-spin' : ''}/> Atualizar</button>
+        </div>
+      </header>
+
+      <div className="mx-auto max-w-7xl space-y-8 px-5 py-8">
+        <section className="grid gap-3 sm:grid-cols-3">
+          <div className="border border-neutral-200 bg-white p-5"><p className="text-[10px] uppercase tracking-widest text-neutral-500">Agentes configurados</p><p className="mt-2 text-3xl font-light">{agents.length || 8}</p></div>
+          <div className="border border-neutral-200 bg-white p-5"><p className="text-[10px] uppercase tracking-widest text-neutral-500">Demandas na fila</p><p className="mt-2 text-3xl font-light">{queuedCount}</p></div>
+          <div className="border border-neutral-200 bg-white p-5"><p className="text-[10px] uppercase tracking-widest text-neutral-500">Demandas concluídas</p><p className="mt-2 text-3xl font-light">{completedCount}</p></div>
+        </section>
+
+        {error && <div role="alert" className="flex items-center gap-2 border border-red-200 bg-red-50 p-4 text-sm text-red-800"><CircleAlert size={17}/>{error}</div>}
+        {notice && <div role="status" className="border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900">{notice}</div>}
+
+        <section>
+          <div className="mb-4 flex items-center justify-between gap-3"><div><p className="text-[10px] uppercase tracking-[0.22em] text-neutral-500">Equipe especializada</p><h2 className="mt-1 font-serif text-xl">Agentes da operação</h2></div><button onClick={() => setShowForm(true)} className="inline-flex items-center gap-2 bg-black px-4 py-3 text-[10px] uppercase tracking-widest text-white hover:bg-neutral-800"><Plus size={14}/> Nova demanda</button></div>
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            {agents.map((agent) => <article key={agent.id} className="border border-neutral-200 bg-white p-5">
+              <div className="mb-4 flex items-center justify-between"><span className="flex h-10 w-10 items-center justify-center border border-neutral-200 bg-neutral-50"><Bot size={19}/></span><span className="text-[9px] uppercase tracking-widest text-emerald-700">Configurado</span></div>
+              <p className="text-[10px] uppercase tracking-[0.18em] text-neutral-500">{agent.title}</p><h3 className="mt-1 text-lg font-medium">{agent.name}</h3><p className="mt-2 min-h-12 text-xs leading-5 text-neutral-600">{agent.description}</p>
+              <ul className="mt-4 space-y-2 border-t border-neutral-100 pt-4">{agent.responsibilities.map((item) => <li key={item} className="flex gap-2 text-[11px] text-neutral-600"><span className="text-emerald-700">•</span>{item}</li>)}</ul>
+              <button onClick={() => { setAgentId(agent.id); setShowForm(true); }} className="mt-5 w-full border border-neutral-300 px-3 py-2 text-[10px] uppercase tracking-widest hover:border-black">Atribuir demanda</button>
+            </article>)}
+          </div>
+        </section>
+
+        <section className="border border-neutral-200 bg-white">
+          <div className="flex items-center justify-between border-b border-neutral-200 px-5 py-4"><div><p className="text-[10px] uppercase tracking-widest text-neutral-500">Histórico operacional</p><h2 className="mt-1 font-serif text-xl">Fila de demandas</h2></div><span className="text-xs text-neutral-500">{tasks.length} registros</span></div>
+          {loading ? <p className="p-6 text-sm text-neutral-500">Carregando demandas...</p> : tasks.length === 0 ? <div className="p-10 text-center"><Clock3 className="mx-auto text-neutral-400" size={25}/><p className="mt-3 text-sm">Nenhuma demanda registrada ainda.</p><p className="mt-1 text-xs text-neutral-500">Atribua a primeira atividade para começar a organizar a equipe.</p></div> : <div className="divide-y divide-neutral-100">{tasks.map((task) => <article key={task.id} className="grid gap-2 px-5 py-4 sm:grid-cols-[1fr_auto] sm:items-center"><div><div className="flex flex-wrap items-center gap-2"><h3 className="text-sm font-medium">{task.title}</h3><span className="border border-neutral-200 px-2 py-1 text-[9px] uppercase tracking-wider">{priorityLabels[task.priority] || task.priority}</span></div><p className="mt-1 text-xs text-neutral-600">{task.agentName} · {task.description}</p><p className="mt-2 text-[10px] text-neutral-400">{new Date(task.createdAt).toLocaleString('pt-BR')}</p></div><span className="w-fit border border-neutral-200 px-3 py-1.5 text-[10px] uppercase tracking-wider">{statusLabels[task.status] || task.status}</span></article>)}</div>}
+        </section>
+
+        <div className="flex items-start gap-3 border border-amber-200 bg-amber-50 p-4 text-xs leading-5 text-amber-950"><ShieldCheck size={17} className="mt-0.5 shrink-0"/><p><strong>Execução controlada:</strong> esta primeira etapa cadastra os perfis e registra demandas com acesso administrativo. Os agentes ainda não executam alterações autonomamente nem publicam deployments. A próxima etapa conectará cada perfil às ferramentas autorizadas, com aprovação e trilha de auditoria.</p></div>
+      </div>
+
+      {showForm && <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setShowForm(false); }}>
+        <section role="dialog" aria-modal="true" aria-labelledby="task-title" className="w-full max-w-lg border border-neutral-200 bg-white p-6 shadow-2xl">
+          <div className="mb-5 flex items-center justify-between"><div><p className="text-[10px] uppercase tracking-widest text-neutral-500">Distribuição de trabalho</p><h2 id="task-title" className="mt-1 font-serif text-xl">Nova demanda</h2></div><button onClick={() => setShowForm(false)} aria-label="Fechar"><X size={19}/></button></div>
+          <form onSubmit={createTask} className="space-y-4">
+            <label className="block text-xs">Agente responsável<select value={agentId} onChange={(event) => setAgentId(event.target.value)} className="mt-1 w-full border border-neutral-300 bg-white p-3">{agents.map((agent) => <option key={agent.id} value={agent.id}>{agent.title} — {agent.name}</option>)}</select></label>
+            <label className="block text-xs">Título<input required minLength={3} maxLength={140} value={title} onChange={(event) => setTitle(event.target.value)} className="mt-1 w-full border border-neutral-300 p-3" placeholder="Ex.: Revisar fluxo de checkout"/></label>
+            <label className="block text-xs">Descrição<textarea required minLength={5} maxLength={3000} rows={4} value={description} onChange={(event) => setDescription(event.target.value)} className="mt-1 w-full resize-y border border-neutral-300 p-3" placeholder="Descreva o resultado esperado e os limites da tarefa."/></label>
+            <label className="block text-xs">Prioridade<select value={priority} onChange={(event) => setPriority(event.target.value)} className="mt-1 w-full border border-neutral-300 bg-white p-3"><option value="low">Baixa</option><option value="normal">Normal</option><option value="high">Alta</option><option value="critical">Crítica</option></select></label>
+            <div className="flex justify-end gap-2 pt-2"><button type="button" onClick={() => setShowForm(false)} className="border border-neutral-300 px-4 py-3 text-[10px] uppercase tracking-widest">Cancelar</button><button type="submit" disabled={saving} className="bg-black px-5 py-3 text-[10px] uppercase tracking-widest text-white disabled:opacity-50">{saving ? 'Registrando...' : 'Registrar demanda'}</button></div>
+          </form>
+        </section>
+      </div>}
+    </main>
+  );
+}
