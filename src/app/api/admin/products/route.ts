@@ -10,7 +10,7 @@ const Product = ProductModel as unknown as Model<any>;
 const StoreSettings = StoreSettingsModel as unknown as Model<any>;
 
 const imageSchema = z.string().trim().max(2048).refine(
-  (value) => (value.startsWith('/') && !value.startsWith('//') && !value.startsWith('/\\\\')) || /^https:\/\//i.test(value),
+  (value) => (value.startsWith('/') && !value.startsWith('//') && !value.startsWith('/\\')) || /^https:\/\//i.test(value),
   'Imagem deve usar caminho local ou HTTPS.',
 );
 const productInputSchema = z.object({
