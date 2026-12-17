@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { z } from 'zod';
 import type { Model } from 'mongoose';
 import { getCurrentAdmin } from '@/lib/admin-auth';
 import { connectDB } from '@/lib/mongodb';
@@ -7,6 +8,26 @@ import StoreSettingsModel from '@/models/StoreSettings';
 
 const Product = ProductModel as unknown as Model<any>;
 const StoreSettings = StoreSettingsModel as unknown as Model<any>;
+
+const imageSchema = z.string().trim().max(2048).refine(
+  (value) => value.startsWith('/') || /^https:\/\//i.test(value),
+  'Imagem deve usar caminho local ou HTTPS.',
+);
+const productInputSchema = z.object({
+  name: z.string().trim().min(2).max(120),
+  collection: z.string().trim().max(120).optional(),
+  category: z.string().trim().max(60).optional(),
+  yarn: z.string().trim().max(120).optional(),
+  price: z.coerce.number().finite().positive().max(1000000),
+  image: imageSchema.optional(),
+  description: z.string().trim().max(2000).optional(),
+  craftingDays: z.coerce.number().int().min(1).max(365).optional(),
+  freeShipping: z.boolean().optional(),
+}).strict();
+const productEditSchema = productInputSchema.extend({
+  id: z.string().regex(/^[a-f0-9]{24}$/i),
+});
+
 
 function formatProduct(doc: any) {
   return {
@@ -33,18 +54,16 @@ export async function POST(req: Request) {
   }
 
   try {
-    const body = await req.json();
-    const name = String(body.name || '').trim().toUpperCase();
-    const collectionName = String(body.collection || 'Coleção Ateliê Nº 01').trim();
-    const category = String(body.category || 'Vestido').trim();
-    const yarn = String(body.yarn || '100% Algodão Egípcio').trim();
-    const price = Number(body.price);
-    const image = String(body.image || '/images/peca-1.jpeg').trim();
-    const description = String(body.description || 'Peça artesanal exclusiva BYFABIA confeccionada sob encomenda.').trim();
-
-    if (!name || !price || price <= 0) {
-      return NextResponse.json({ error: 'Informe nome e preço válido.' }, { status: 400 });
-    }
+    const parsed = productInputSchema.safeParse(await req.json());
+    if (!parsed.success) return NextResponse.json({ error: 'Dados inválidos para o produto.' }, { status: 400 });
+    const body = parsed.data;
+    const name = body.name.toUpperCase();
+    const collectionName = body.collection || 'Coleção Ateliê Nº 01';
+    const category = body.category || 'Vestido';
+    const yarn = body.yarn || '100% Algodão Egípcio';
+    const price = body.price;
+    const image = body.image || '/images/peca-1.jpeg';
+    const description = body.description || 'Peça artesanal exclusiva BYFABIA confeccionada sob encomenda.';
 
     await connectDB();
     const settings: any = await StoreSettings.findOne({ key: 'default' }).lean();
@@ -65,7 +84,7 @@ export async function POST(req: Request) {
       collectionName,
       category,
       yarnComposition: yarn,
-      craftingDays: Number(body.craftingDays) || defaultDays,
+      craftingDays: body.craftingDays || defaultDays,
       price,
       freeShippingEligible: freeShipping,
       images: [image],
@@ -87,36 +106,34 @@ export async function PUT(req: Request) {
   }
 
   try {
-    const body = await req.json();
-    const id = String(body.id || '').trim();
-    const name = String(body.name || '').trim().toUpperCase();
-    const price = Number(body.price);
-
-    if (!id || !name || !price || price <= 0) {
-      return NextResponse.json({ error: 'Dados inválidos para edição.' }, { status: 400 });
-    }
+    const parsed = productEditSchema.safeParse(await req.json());
+    if (!parsed.success) return NextResponse.json({ error: 'Dados inválidos para edição.' }, { status: 400 });
+    const body = parsed.data;
+    const id = body.id;
+    const name = body.name.toUpperCase();
+    const price = body.price;
 
     await connectDB();
 
     const updateData: Record<string, any> = {
       name,
-      collectionName: String(body.collection || 'Coleção Ateliê Nº 01').trim(),
-      category: String(body.category || 'Vestido').trim(),
-      yarnComposition: String(body.yarn || '100% Algodão Egípcio').trim(),
-      craftingDays: Math.max(1, Number(body.craftingDays) || 12),
+      collectionName: body.collection || 'Coleção Ateliê Nº 01',
+      category: body.category || 'Vestido',
+      yarnComposition: body.yarn || '100% Algodão Egípcio',
+      craftingDays: body.craftingDays || 12,
       price,
-      freeShippingEligible: Boolean(body.freeShipping),
-      description: String(body.description || 'Peça artesanal exclusiva BYFABIA.').trim(),
+      freeShippingEligible: body.freeShipping ?? false,
+      description: body.description || 'Peça artesanal exclusiva BYFABIA.',
     };
 
-    if (body.image && String(body.image).trim()) {
-      updateData.images = [String(body.image).trim()];
+    if (body.image) {
+      updateData.images = [body.image];
     }
 
     const updated: any = await Product.findByIdAndUpdate(
       id,
       { $set: updateData },
-      { new: true }
+      { new: true, runValidators: true }
     ).lean();
 
     if (!updated) {
