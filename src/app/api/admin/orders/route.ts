@@ -1,18 +1,13 @@
 import { NextResponse } from 'next/server';
 import type { Model } from 'mongoose';
-import { getSession } from '@/lib/auth';
+import { getCurrentAdmin } from '@/lib/admin-auth';
 import { connectDB } from '@/lib/mongodb';
 import OrderModel from '@/models/Order';
 
 const Order = OrderModel as unknown as Model<any>;
 
-async function ensureAdmin() {
-  const session = await getSession();
-  return Boolean(session && session.role === 'admin');
-}
-
 export async function PATCH(req: Request) {
-  if (!(await ensureAdmin())) {
+  if (!(await getCurrentAdmin())) {
     return NextResponse.json({ error: 'Acesso negado.' }, { status: 403 });
   }
 
