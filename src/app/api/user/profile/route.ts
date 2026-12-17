@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
+import type { Model } from 'mongoose';
 import { getSession } from '@/lib/auth';
 import { connectDB } from '@/lib/mongodb';
 import User from '@/models/User';
@@ -62,7 +63,7 @@ export async function GET() {
     const session = await getSession();
     if (!session) return NextResponse.json({ error: 'Sessão inválida. Faça login novamente.' }, { status: 401 });
     await connectDB();
-    const user = await User.findById(session.userId).lean();
+    const user = await (User as unknown as Model<any>).findById(session.userId).lean();
     if (!user || String(user.email).toLowerCase() !== session.email) {
       return NextResponse.json({ error: 'Conta não encontrada.' }, { status: 401 });
     }
