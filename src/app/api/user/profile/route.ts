@@ -82,7 +82,7 @@ export async function PUT(req: NextRequest) {
 
     const data = parsed.data;
     await connectDB();
-    const user = await User.findOneAndUpdate(
+    const user = await (User as any).findOneAndUpdate(
       { _id: session.userId, email: session.email },
       { $set: {
         name: data.name,
