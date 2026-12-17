@@ -1,17 +1,12 @@
 import { NextResponse } from 'next/server';
 import type { Model } from 'mongoose';
-import { getSession } from '@/lib/auth';
+import { getCurrentAdmin } from '@/lib/admin-auth';
 import { connectDB } from '@/lib/mongodb';
 import ProductModel from '@/models/Product';
 import StoreSettingsModel from '@/models/StoreSettings';
 
 const Product = ProductModel as unknown as Model<any>;
 const StoreSettings = StoreSettingsModel as unknown as Model<any>;
-
-async function ensureAdmin() {
-  const session = await getSession();
-  return Boolean(session && session.role === 'admin');
-}
 
 function formatProduct(doc: any) {
   return {
@@ -33,7 +28,7 @@ function formatProduct(doc: any) {
 }
 
 export async function POST(req: Request) {
-  if (!(await ensureAdmin())) {
+  if (!(await getCurrentAdmin())) {
     return NextResponse.json({ error: 'Acesso negado.' }, { status: 403 });
   }
 
