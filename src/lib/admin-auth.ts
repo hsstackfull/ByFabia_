@@ -20,7 +20,11 @@ export async function getCurrentAdmin(): Promise<SessionPayload | null> {
   if (!allowedAdmins.includes(session.email.toLowerCase())) return null;
 
   await connectDB();
-  const user = await User.findById(session.userId).select('_id email role').lean();
+  const user = await (User as any)
+    .findById(session.userId)
+    .select('_id email role')
+    .lean()
+    .exec() as { _id: unknown; email?: string; role?: string } | null;
   if (!user || String(user.email).toLowerCase() !== session.email.toLowerCase() || user.role !== 'admin') {
     return null;
   }
