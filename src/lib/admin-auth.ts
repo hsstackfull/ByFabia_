@@ -1,6 +1,9 @@
 import { getSession, type SessionPayload } from '@/lib/auth';
+import type { Model } from 'mongoose';
 import { connectDB } from '@/lib/mongodb';
-import User from '@/models/User';
+import UserModel from '@/models/User';
+
+const User = UserModel as unknown as Model<any>;
 
 /**
  * Re-check administrator privileges against the database on every privileged API call.
