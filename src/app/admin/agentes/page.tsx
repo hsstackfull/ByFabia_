@@ -7,6 +7,7 @@ import { ArrowLeft, Bot, CircleAlert, Clock3, Plus, RefreshCw, ShieldCheck, Spar
 type Agent = { id: string; name: string; title: string; description: string; responsibilities: string[]; color: string };
 type Task = { id: string; title: string; description: string; agentId: string; agentName: string; status: string; priority: string; actionScope: string; needsApproval: boolean; createdAt: string; result?: string };
 type AuditEntry = { id: string; actorEmail: string; action: string; taskId: string; agentId: string; details: string; createdAt: string };
+type ChatMessage = { role: 'user' | 'assistant'; content: string };
 
 const statusLabels: Record<string, string> = {
   awaiting_approval: 'Aguardando aprovação', queued: 'Na fila', in_progress: 'Em andamento', blocked: 'Bloqueada', completed: 'Concluída', failed: 'Falhou', rejected: 'Rejeitada', cancelled: 'Cancelada',
@@ -19,6 +20,9 @@ export default function AgentCommandCenterPage() {
   const [agents, setAgents] = useState<Agent[]>([]);
   const [tasks, setTasks] = useState<Task[]>([]);
   const [audit, setAudit] = useState<AuditEntry[]>([]);
+  const [chatMessages, setChatMessages] = useState<ChatMessage[]>([{ role: 'assistant', content: 'Olá! Sou Atlas, coordenador da equipe ByFabia. Conte o que você precisa organizar. Posso analisar a solicitação e registrar uma demanda para o agente adequado.' }]);
+  const [chatInput, setChatInput] = useState('');
+  const [chatSending, setChatSending] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -76,6 +80,26 @@ export default function AgentCommandCenterPage() {
     }
   }
 
+  async function sendToAtlas(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const message = chatInput.trim();
+    if (!message || chatSending) return;
+    setChatMessages((current) => [...current, { role: 'user', content: message }]);
+    setChatInput('');
+    setChatSending(true);
+    setError('');
+    try {
+      const response = await fetch('/api/admin/agents/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ message }) });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'Atlas não conseguiu processar a mensagem.');
+      setChatMessages((current) => [...current, { role: 'assistant', content: data.assistantMessage || 'Solicitação processada.' }]);
+      if (data.task) { setNotice('Atlas registrou a demanda "' + data.task.title + '". Status: ' + (statusLabels[data.task.status] || data.task.status) + '.'); await load(); }
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Falha na comunicação com Atlas.';
+      setError(message);
+      setChatMessages((current) => [...current, { role: 'assistant', content: 'Não consegui concluir a solicitação: ' + message }]);
+    } finally { setChatSending(false); }
+  }
   async function reviewTask(taskId: string, action: 'approve' | 'reject' | 'cancel') {
     const reason = action === 'approve' ? 'Aprovado pelo administrador.' : window.prompt('Informe o motivo (opcional):') || '';
     if (action !== 'approve' && !window.confirm(action === 'reject' ? 'Rejeitar esta demanda?' : 'Cancelar esta demanda?')) return;
@@ -115,6 +139,23 @@ export default function AgentCommandCenterPage() {
         {error && <div role="alert" className="flex items-center gap-2 border border-red-200 bg-red-50 p-4 text-sm text-red-800"><CircleAlert size={17}/>{error}</div>}
         {notice && <div role="status" className="border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900">{notice}</div>}
 
+        <section className="overflow-hidden border border-neutral-200 bg-white">
+          <div className="flex items-center justify-between border-b border-neutral-200 px-5 py-4">
+            <div><p className="text-[10px] uppercase tracking-[0.22em] text-neutral-500">Coordenador inteligente</p><h2 className="mt-1 flex items-center gap-2 font-serif text-xl"><Sparkles size={18}/> Atlas</h2></div>
+            <span className="border border-emerald-200 bg-emerald-50 px-3 py-1 text-[9px] uppercase tracking-widest text-emerald-800">Assistente IA</span>
+          </div>
+          <div className="max-h-80 space-y-3 overflow-y-auto bg-[#fafaf9] p-4" aria-live="polite">
+            {chatMessages.map((message, index) => <div key={index} className={message.role === "user" ? "ml-auto max-w-[85%] bg-black px-4 py-3 text-sm text-white" : "mr-auto max-w-[90%] border border-neutral-200 bg-white px-4 py-3 text-sm text-neutral-800"}>
+              <p className="mb-1 text-[9px] uppercase tracking-widest opacity-60">{message.role === "user" ? "Você" : "Atlas"}</p><p className="whitespace-pre-wrap leading-6">{message.content}</p>
+            </div>)}
+            {chatSending && <div className="text-xs text-neutral-500">Atlas está analisando sua solicitação...</div>}
+          </div>
+          <form onSubmit={sendToAtlas} className="flex gap-2 border-t border-neutral-200 p-3">
+            <input value={chatInput} onChange={(event) => setChatInput(event.target.value)} maxLength={3000} placeholder="Ex.: peça ao agente de segurança para revisar o checkout..." className="min-w-0 flex-1 border border-neutral-300 px-3 py-3 text-sm outline-none focus:border-black" disabled={chatSending}/>
+            <button type="submit" disabled={chatSending || chatInput.trim().length < 2} className="bg-black px-4 py-3 text-[10px] uppercase tracking-widest text-white disabled:opacity-40">{chatSending ? "Enviando" : "Enviar"}</button>
+          </form>
+          <p className="border-t border-neutral-100 px-4 py-2 text-[10px] leading-4 text-neutral-500">Atlas pode propor e registrar demandas. Esta conexão inicial não executa comandos externos, não altera arquivos e não publica no Vercel.</p>
+        </section>
         <section>
           <div className="mb-4 flex items-center justify-between gap-3"><div><p className="text-[10px] uppercase tracking-[0.22em] text-neutral-500">Equipe especializada</p><h2 className="mt-1 font-serif text-xl">Agentes da operação</h2></div><button onClick={() => setShowForm(true)} className="inline-flex items-center gap-2 bg-black px-4 py-3 text-[10px] uppercase tracking-widest text-white hover:bg-neutral-800"><Plus size={14}/> Nova demanda</button></div>
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
