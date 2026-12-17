@@ -63,7 +63,7 @@ export async function POST(req: Request) {
   if (!parsed.success) return NextResponse.json({ error: 'Mensagem inválida. Use entre 2 e 3.000 caracteres.' }, { status: 400 });
 
   const gatewayKey = process.env.AI_GATEWAY_API_KEY;
-  const oidcToken = process.env.VERCEL_OIDC_TOKEN;
+  const oidcToken = req.headers.get('x-vercel-oidc-token') || process.env.VERCEL_OIDC_TOKEN;
   const credential = gatewayKey || oidcToken;
   if (!credential) {
     return NextResponse.json({
