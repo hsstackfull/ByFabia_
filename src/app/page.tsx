@@ -158,6 +158,17 @@ export default function HomePage() {
     setCartOpen(true);
   }
 
+  function handleCheckout() {
+    if (cart.length === 0) return;
+    try {
+      sessionStorage.setItem('byfabia_checkout_cart', JSON.stringify(cart));
+    } catch {
+      return;
+    }
+    setCartOpen(false);
+    router.push(sessionUser ? '/checkout' : '/login?next=%2Fcheckout');
+  }
+
   async function calculateShipping() {
     setCheckingShipping(true);
     try {
@@ -566,13 +577,14 @@ export default function HomePage() {
                 <span>R$ {subtotal.toLocaleString('pt-BR')}</span>
               </div>
 
-              <Link
-                href="/perfil"
-                onClick={() => setCartOpen(false)}
-                className="w-full h-12 bg-black text-white text-xs uppercase tracking-[0.2em] flex items-center justify-center hover:bg-neutral-800"
+              <button
+                type="button"
+                onClick={handleCheckout}
+                disabled={cart.length === 0}
+                className="w-full h-12 bg-black text-white text-xs uppercase tracking-[0.2em] flex items-center justify-center hover:bg-neutral-800 disabled:opacity-50"
               >
                 FINALIZAR COMPRA
-              </Link>
+              </button>
             </div>
           </div>
         </div>
