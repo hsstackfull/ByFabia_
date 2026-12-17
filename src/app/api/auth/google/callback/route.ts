@@ -19,8 +19,10 @@ export async function GET(req: Request) {
   const state = url.searchParams.get('state');
   const cookieStore = await cookies();
   const savedState = cookieStore.get('byfabia_oauth_state')?.value;
+  const requestedNext = cookieStore.get('byfabia_oauth_next')?.value || '';
 
   cookieStore.delete('byfabia_oauth_state');
+  cookieStore.delete('byfabia_oauth_next');
 
   if (!code || !state || !savedState || state !== savedState) {
     return NextResponse.redirect(new URL('/login?error=invalid_oauth_state', req.url));
@@ -114,7 +116,8 @@ export async function GET(req: Request) {
       name: displayName,
     });
 
-    return NextResponse.redirect(new URL(isAdmin ? '/admin' : '/perfil', req.url));
+    const destination = isAdmin ? '/admin' : (requestedNext.startsWith('/') && !requestedNext.startsWith('//') ? requestedNext : '/perfil');
+    return NextResponse.redirect(new URL(destination, req.url));
   } catch (err) {
     console.error('[GOOGLE AUTH BYFABIA] Erro no callback:', err);
     return NextResponse.redirect(new URL('/login?error=google_auth_error', req.url));
