@@ -27,21 +27,43 @@ function createMailTransport() {
 async function persistOtp(email: string, codeHash: string, expiresAt: Date) {
   if (!process.env.MONGODB_URI) throw new Error('MONGODB_NOT_CONFIGURED');
   await connectDB();
-  const existing = await User.findOne({ email }).select('+twoFactorLastSentAt').exec();
-  if (existing?.twoFactorLastSentAt && Date.now() - existing.twoFactorLastSentAt.getTime() < 60_000) {
-    return false;
+
+  // Enforce the per-account cooldown atomically. A concurrent request that loses
+  // the race hits the unique email index; that is a normal rate-limit outcome.
+  const now = new Date();
+  const cutoff = new Date(now.getTime() - 60_000);
+  try {
+    const saved = await User.findOneAndUpdate(
+      {
+        email,
+        $or: [
+          { twoFactorLastSentAt: { $exists: false } },
+          { twoFactorLastSentAt: { $lte: cutoff } },
+        ],
+      },
+      {
+        $setOnInsert: {
+          name: email.split('@')[0] || 'Cliente',
+          role: 'customer',
+          authProvider: 'email',
+        },
+        $set: {
+          email,
+          twoFactorCode: codeHash,
+          twoFactorExpires: expiresAt,
+          twoFactorAttempts: 0,
+          twoFactorLastSentAt: now,
+        },
+      },
+      { upsert: true, new: true, runValidators: true, setDefaultsOnInsert: true },
+    ).exec();
+    return Boolean(saved);
+  } catch (error) {
+    // A duplicate-key error means an account exists but another request has
+    // already reserved the cooldown window.
+    if (error && typeof error === 'object' && 'code' in error && error.code === 11000) return false;
+    throw error;
   }
-  await User.findOneAndUpdate(
-    { email },
-    {
-      $setOnInsert: { name: email.split('@')[0] || 'Cliente', role: 'customer', authProvider: 'email' },
-      $set: { email, twoFactorCode: codeHash, twoFactorExpires: expiresAt,
-        twoFactorAttempts: 0, twoFactorLastSentAt: new Date(),
-        'lgpdConsent.accepted': true, 'lgpdConsent.acceptedAt': new Date() },
-    },
-    { upsert: true, new: true, runValidators: true }
-  ).exec();
-  return true;
 }
 
 async function consumeOtp(email: string, code?: string) {
