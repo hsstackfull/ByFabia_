@@ -4,14 +4,17 @@ import type { Model } from 'mongoose';
 import { getCurrentAdmin } from '@/lib/admin-auth';
 import { connectDB } from '@/lib/mongodb';
 import AgentTaskModel from '@/models/AgentTask';
+import AgentAuditLogModel from '@/models/AgentAuditLog';
 import { AGENTS, getAgent } from '@/lib/agents/registry';
 
 const AgentTask = AgentTaskModel as unknown as Model<any>;
+const AgentAuditLog = AgentAuditLogModel as unknown as Model<any>;
 const taskSchema = z.object({
   title: z.string().trim().min(3).max(140),
   description: z.string().trim().min(5).max(3000),
   agentId: z.enum(['coordinator', 'github', 'vercel', 'design', 'engineering', 'security', 'qa', 'database']),
   priority: z.enum(['low', 'normal', 'high', 'critical']).default('normal'),
+  actionScope: z.enum(['analysis', 'read', 'code_change', 'data_change', 'deployment', 'payment']).default('analysis'),
 }).strict();
 
 export const dynamic = 'force-dynamic';
@@ -26,7 +29,7 @@ export async function GET() {
     const tasks = await AgentTask.find({})
       .sort({ createdAt: -1 })
       .limit(50)
-      .select('title description agentId status priority createdBy result createdAt updatedAt')
+      .select('title description agentId status priority actionScope needsApproval createdBy result reviewedBy reviewedAt reviewReason createdAt updatedAt')
       .lean()
       .exec();
 
@@ -40,6 +43,12 @@ export async function GET() {
         agentName: getAgent(task.agentId)?.name || task.agentId,
         status: task.status,
         priority: task.priority,
+        actionScope: task.actionScope,
+        actionScope: task.actionScope || 'analysis',
+        needsApproval: Boolean(task.needsApproval),
+        reviewedBy: task.reviewedBy || '',
+        reviewedAt: task.reviewedAt || null,
+        reviewReason: task.reviewReason || '',
         createdBy: task.createdBy,
         result: task.result || '',
         createdAt: task.createdAt,
@@ -64,9 +73,12 @@ export async function POST(req: Request) {
 
     const task = await AgentTask.create({
       ...parsed.data,
-      status: 'queued',
+      needsApproval: ['code_change', 'data_change', 'deployment', 'payment'].includes(parsed.data.actionScope),
+      status: ['code_change', 'data_change', 'deployment', 'payment'].includes(parsed.data.actionScope) ? 'awaiting_approval' : 'queued',
       createdBy: admin.email.toLowerCase(),
     });
+
+    await AgentAuditLog.create({ actorEmail: admin.email, action: 'task_created', taskId: task._id, agentId: task.agentId, details: 'Escopo: ' + task.actionScope });
 
     return NextResponse.json({
       ok: true,
@@ -78,7 +90,7 @@ export async function POST(req: Request) {
         priority: task.priority,
         createdAt: task.createdAt,
       },
-      message: 'Demanda registrada na fila. A execução automática dos agentes será ativada na próxima etapa.',
+      message: task.status === 'awaiting_approval' ? 'Demanda registrada e aguardando aprovação administrativa.' : 'Demanda registrada na fila. A execução automática será ativada após conectar o motor de agentes.',
     }, { status: 201 });
   } catch {
     return NextResponse.json({ error: 'Não foi possível registrar a demanda.' }, { status: 500 });
