@@ -43,7 +43,6 @@ export async function GET() {
         agentName: getAgent(task.agentId)?.name || task.agentId,
         status: task.status,
         priority: task.priority,
-        actionScope: task.actionScope,
         actionScope: task.actionScope || 'analysis',
         needsApproval: Boolean(task.needsApproval),
         reviewedBy: task.reviewedBy || '',
