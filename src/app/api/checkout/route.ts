@@ -40,7 +40,7 @@ export async function POST(request: Request) {
   if (!parsed.success) return NextResponse.json({ error: 'Carrinho ou CEP inválido.' }, { status: 400 });
 
   const accessToken = process.env.MERCADOPAGO_ACCESS_TOKEN;
-  const appUrl = process.env.NEXT_PUBLIC_APP_URL || process.env.VERCEL_PROJECT_PRODUCTION_URL;
+  const appUrl = process.env.NEXT_PUBLIC_APP_URL || process.env.VERCEL_URL || process.env.VERCEL_PROJECT_PRODUCTION_URL;
   if (!accessToken || !appUrl) {
     return NextResponse.json({ error: 'Pagamento temporariamente indisponível. A loja precisa configurar o Mercado Pago.' }, { status: 503 });
   }
