@@ -63,7 +63,7 @@ export async function GET() {
     const session = await getSession();
     if (!session) return NextResponse.json({ error: 'Sessão inválida. Faça login novamente.' }, { status: 401 });
     await connectDB();
-    const user = await (User as unknown as Model<any>).findById(session.userId).lean();
+    const user = (await (User as unknown as Model<any>).findById(session.userId).lean()) as any;
     if (!user || String(user.email).toLowerCase() !== session.email) {
       return NextResponse.json({ error: 'Conta não encontrada.' }, { status: 401 });
     }
