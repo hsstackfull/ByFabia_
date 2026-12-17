@@ -594,6 +594,9 @@ export default function AdminDashboardPage() {
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
+          <Link href="/admin/agentes" className="inline-flex items-center gap-1.5 border border-neutral-300 px-2.5 py-2 text-[9px] uppercase tracking-[0.14em] hover:border-black transition-colors">
+            <Sparkles className="h-3.5 w-3.5" /> Agentes IA
+          </Link>
           <button
             type="button"
             onClick={loadDatabaseData}

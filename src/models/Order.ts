@@ -35,6 +35,8 @@ const OrderSchema = new Schema({
   },
   paymentStatus: { type: String, enum: ['PENDENTE', 'APROVADO', 'ESTORNADO'], default: 'PENDENTE' },
   mercadoLivrePaymentId: { type: String },
+  mercadoPagoPreferenceId: { type: String },
+  mercadoPagoPaymentId: { type: String },
   // Nota Fiscal Autenticada SEFAZ / Gov.br
   invoice: {
     status: { type: String, enum: ['AGUARDANDO_PAGAMENTO', 'EMITIDA', 'ERRO'], default: 'AGUARDANDO_PAGAMENTO' },

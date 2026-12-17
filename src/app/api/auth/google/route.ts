@@ -15,13 +15,18 @@ export async function GET(req: Request) {
   }
 
   const state = crypto.randomBytes(16).toString('hex');
-  cookies().set('byfabia_oauth_state', state, {
+  const requestedNext = new URL(req.url).searchParams.get('next') || '';
+  const safeNext = requestedNext.startsWith('/') && !requestedNext.startsWith('//') ? requestedNext : '';
+  const cookieStore = await cookies();
+  cookieStore.set('byfabia_oauth_state', state, {
     httpOnly: true,
     secure: process.env.NODE_ENV === 'production',
     sameSite: 'lax',
     path: '/',
     maxAge: 60 * 10,
   });
+
+  cookieStore.set('byfabia_oauth_next', safeNext, { httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: 'lax', path: '/', maxAge: 60 * 10 });
 
   const baseUrl = getBaseUrl(req);
   const redirectUri = `${baseUrl}/api/auth/google/callback`;
