@@ -11,7 +11,7 @@ function LoginContent() {
   const [step, setStep] = useState<'buttons' | 'email' | 'otp'>('buttons');
   const [email, setEmail] = useState('');
   const [code, setCode] = useState('');
-  const [acceptedTerms, setAcceptedTerms] = useState(true);
+  const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [highlightTerms, setHighlightTerms] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<'trocas' | 'garantia' | 'lgpd'>('trocas');
@@ -98,7 +98,9 @@ function LoginContent() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Código inválido');
 
-      router.push(data.redirectTo || '/perfil');
+      const nextPath = searchParams.get('next');
+      const safeNext = nextPath && nextPath.startsWith('/') && !nextPath.startsWith('//') ? nextPath : null;
+      router.push(safeNext || data.redirectTo || '/perfil');
       router.refresh();
     } catch (err: any) {
       setMessage(err.message);
