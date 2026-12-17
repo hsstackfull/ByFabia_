@@ -43,7 +43,9 @@ function LoginContent() {
     if (!checkTermsBeforeContinue()) return;
     setLoading(true);
     setMessage('');
-    window.location.href = '/api/auth/google';
+    const nextPath = searchParams.get('next');
+    const suffix = nextPath && nextPath.startsWith('/') && !nextPath.startsWith('//') ? '?next=' + encodeURIComponent(nextPath) : '';
+    window.location.href = '/api/auth/google' + suffix;
   }
 
   function handleOpenEmail() {
