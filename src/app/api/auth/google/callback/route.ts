@@ -26,6 +26,7 @@ export async function GET(req: Request) {
   cookieStore.delete('byfabia_oauth_state');
   cookieStore.delete('byfabia_oauth_next');
 
+  if (lgpdConsent !== 'accepted') return NextResponse.redirect(new URL('/login?error=lgpd_consent_required', req.url));
   if (!code || !state || !savedState || state !== savedState) {
     return NextResponse.redirect(new URL('/login?error=invalid_oauth_state', req.url));
   }
