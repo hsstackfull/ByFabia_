@@ -37,7 +37,7 @@ export async function POST(req: Request) {
     ).exec();
 
     if (!task) {
-      const existing = await AgentTask.findById(parsed.data.taskId).select('status actionScope').lean().exec();
+      const existing = await AgentTask.findById(parsed.data.taskId).select('status actionScope').lean().exec() as { status?: string; actionScope?: string } | null;
       if (!existing) return NextResponse.json({ error: 'Demanda não encontrada.' }, { status: 404 });
       if (!['analysis', 'read'].includes(existing.actionScope)) return NextResponse.json({ error: 'Este tipo de ação não pode ser executado pelo motor autônomo. Alterações, dados, pagamentos e publicação exigem fluxo específico e aprovação.' }, { status: 403 });
       return NextResponse.json({ error: 'A demanda não está na fila. Atualize o painel e confira o status.' }, { status: 409 });
