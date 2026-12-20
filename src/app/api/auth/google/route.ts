@@ -14,14 +14,22 @@ export async function GET(req: Request) {
     return NextResponse.redirect(new URL('/login?error=google_not_configured', req.url));
   }
 
+  const query = new URL(req.url).searchParams;
+  if (query.get('lgpdAccepted') !== 'true') return NextResponse.redirect(new URL('/login?error=lgpd_consent_required', req.url));
   const state = crypto.randomBytes(16).toString('hex');
-  cookies().set('byfabia_oauth_state', state, {
+  const requestedNext = new URL(req.url).searchParams.get('next') || '';
+  const safeNext = requestedNext.startsWith('/') && !requestedNext.startsWith('//') ? requestedNext : '';
+  const cookieStore = await cookies();
+  cookieStore.set('byfabia_oauth_state', state, {
     httpOnly: true,
     secure: process.env.NODE_ENV === 'production',
     sameSite: 'lax',
     path: '/',
     maxAge: 60 * 10,
   });
+
+  cookieStore.set('byfabia_lgpd_consent', 'accepted', { httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: 'lax', path: '/', maxAge: 600 });
+  cookieStore.set('byfabia_oauth_next', safeNext, { httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: 'lax', path: '/', maxAge: 60 * 10 });
 
   const baseUrl = getBaseUrl(req);
   const redirectUri = `${baseUrl}/api/auth/google/callback`;

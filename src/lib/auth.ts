@@ -32,7 +32,8 @@ export async function createSession(payload: SessionPayload) {
     .setExpirationTime('7d')
     .sign(getSessionSigningKey());
 
-  cookies().set('byfabia_session', token, {
+  const cookieStore = await cookies();
+  cookieStore.set('byfabia_session', token, {
     httpOnly: true,
     secure: process.env.NODE_ENV === 'production',
     sameSite: 'lax',
@@ -42,11 +43,13 @@ export async function createSession(payload: SessionPayload) {
 }
 
 export async function getSession(): Promise<SessionPayload | null> {
-  const token = cookies().get('byfabia_session')?.value;
+  const cookieStore = await cookies();
+  const token = cookieStore.get('byfabia_session')?.value;
   if (!token) return null;
   return verifySessionToken(token);
 }
 
-export function clearSession() {
-  cookies().delete('byfabia_session');
+export async function clearSession() {
+  const cookieStore = await cookies();
+  cookieStore.delete('byfabia_session');
 }

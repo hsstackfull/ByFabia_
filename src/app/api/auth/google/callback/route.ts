@@ -17,10 +17,16 @@ export async function GET(req: Request) {
   const url = new URL(req.url);
   const code = url.searchParams.get('code');
   const state = url.searchParams.get('state');
-  const savedState = cookies().get('byfabia_oauth_state')?.value;
+  const cookieStore = await cookies();
+  const savedState = cookieStore.get('byfabia_oauth_state')?.value;
+  const requestedNext = cookieStore.get('byfabia_oauth_next')?.value || '';
+  const lgpdConsent = cookieStore.get('byfabia_lgpd_consent')?.value;
 
-  cookies().delete('byfabia_oauth_state');
+  cookieStore.delete('byfabia_lgpd_consent');
+  cookieStore.delete('byfabia_oauth_state');
+  cookieStore.delete('byfabia_oauth_next');
 
+  if (lgpdConsent !== 'accepted') return NextResponse.redirect(new URL('/login?error=lgpd_consent_required', req.url));
   if (!code || !state || !savedState || state !== savedState) {
     return NextResponse.redirect(new URL('/login?error=invalid_oauth_state', req.url));
   }
@@ -80,8 +86,8 @@ export async function GET(req: Request) {
       return NextResponse.redirect(new URL('/login?error=google_email_missing', req.url));
     }
 
-    const adminEmail = (process.env.ADMIN_EMAIL || 'pd.hsantos24@gmail.com').toLowerCase();
-    const isAdmin = email === adminEmail;
+    const adminEmails = (process.env.ADMIN_EMAIL || '').split(',').map((value) => value.trim().toLowerCase()).filter(Boolean);
+    const isAdmin = adminEmails.includes(email);
     const displayName =
       String(profile.name || '').trim() || (isAdmin ? 'Fabia Admin' : email.split('@')[0]);
 
@@ -113,7 +119,8 @@ export async function GET(req: Request) {
       name: displayName,
     });
 
-    return NextResponse.redirect(new URL(isAdmin ? '/admin' : '/perfil', req.url));
+    const destination = isAdmin ? '/admin' : (requestedNext.startsWith('/') && !requestedNext.startsWith('//') ? requestedNext : '/perfil');
+    return NextResponse.redirect(new URL(destination, req.url));
   } catch (err) {
     console.error('[GOOGLE AUTH BYFABIA] Erro no callback:', err);
     return NextResponse.redirect(new URL('/login?error=google_auth_error', req.url));

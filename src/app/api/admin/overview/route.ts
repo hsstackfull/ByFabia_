@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import type { Model } from 'mongoose';
-import { getSession } from '@/lib/auth';
+import { getCurrentAdmin } from '@/lib/admin-auth';
 import { connectDB } from '@/lib/mongodb';
 import ProductModel from '@/models/Product';
 import OrderModel from '@/models/Order';
@@ -26,8 +26,8 @@ function inferCategory(name: string): string {
 }
 
 export async function GET() {
-  const session = await getSession();
-  if (!session || session.role !== 'admin') {
+  const session = await getCurrentAdmin();
+  if (!session) {
     return NextResponse.json({ error: 'Acesso negado.' }, { status: 403 });
   }
 
