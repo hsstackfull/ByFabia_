@@ -53,6 +53,8 @@ async function persistOtp(email: string, codeHash: string, expiresAt: Date) {
           twoFactorExpires: expiresAt,
           twoFactorAttempts: 0,
           twoFactorLastSentAt: now,
+          'lgpdConsent.accepted': true,
+          'lgpdConsent.acceptedAt': now,
         },
       },
       { upsert: true, new: true, runValidators: true, setDefaultsOnInsert: true },
