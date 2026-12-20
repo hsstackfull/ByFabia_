@@ -14,6 +14,8 @@ export async function GET(req: Request) {
     return NextResponse.redirect(new URL('/login?error=google_not_configured', req.url));
   }
 
+  const query = new URL(req.url).searchParams;
+  if (query.get('lgpdAccepted') !== 'true') return NextResponse.redirect(new URL('/login?error=lgpd_consent_required', req.url));
   const state = crypto.randomBytes(16).toString('hex');
   const requestedNext = new URL(req.url).searchParams.get('next') || '';
   const safeNext = requestedNext.startsWith('/') && !requestedNext.startsWith('//') ? requestedNext : '';
