@@ -28,6 +28,7 @@ export async function GET(req: Request) {
     maxAge: 60 * 10,
   });
 
+  cookieStore.set('byfabia_lgpd_consent', 'accepted', { httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: 'lax', path: '/', maxAge: 600 });
   cookieStore.set('byfabia_oauth_next', safeNext, { httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: 'lax', path: '/', maxAge: 60 * 10 });
 
   const baseUrl = getBaseUrl(req);
