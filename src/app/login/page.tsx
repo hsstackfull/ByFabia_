@@ -44,8 +44,9 @@ function LoginContent() {
     setLoading(true);
     setMessage('');
     const nextPath = searchParams.get('next');
-    const suffix = nextPath && nextPath.startsWith('/') && !nextPath.startsWith('//') ? '?next=' + encodeURIComponent(nextPath) : '';
-    window.location.href = '/api/auth/google' + suffix;
+    const params = new URLSearchParams({ lgpdAccepted: 'true' });
+    if (nextPath && nextPath.startsWith('/') && !nextPath.startsWith('//')) params.set('next', nextPath);
+    window.location.href = '/api/auth/google?' + params.toString();
   }
 
   function handleOpenEmail() {
