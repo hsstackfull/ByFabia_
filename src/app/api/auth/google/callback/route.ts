@@ -20,7 +20,9 @@ export async function GET(req: Request) {
   const cookieStore = await cookies();
   const savedState = cookieStore.get('byfabia_oauth_state')?.value;
   const requestedNext = cookieStore.get('byfabia_oauth_next')?.value || '';
+  const lgpdConsent = cookieStore.get('byfabia_lgpd_consent')?.value;
 
+  cookieStore.delete('byfabia_lgpd_consent');
   cookieStore.delete('byfabia_oauth_state');
   cookieStore.delete('byfabia_oauth_next');
 
