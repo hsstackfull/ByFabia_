@@ -47,7 +47,7 @@ export async function POST(request: Request) {
 
   try {
     await connectDB();
-    const user = await User.findOne({ _id: session.userId, email: session.email }).lean().exec();
+    const user = await (User as any).findOne({ _id: session.userId, email: session.email }).lean().exec() as any | null;
     if (!user) return NextResponse.json({ error: 'Conta não encontrada.' }, { status: 401 });
     const address = user.address || {};
     const cep = parsed.data.cep.replace(/\D/g, '');
