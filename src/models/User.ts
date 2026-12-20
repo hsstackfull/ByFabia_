@@ -32,8 +32,8 @@ const UserSchema = new Schema({
     viewedProducts: [{ type: String }],
   },
   lgpdConsent: {
-    accepted: { type: Boolean, required: true, default: true },
-    acceptedAt: { type: Date, default: Date.now },
+    accepted: { type: Boolean, required: true, default: false },
+    acceptedAt: { type: Date },
   },
   twoFactorCode: { type: String, select: false },
   twoFactorExpires: { type: Date, select: false },
