@@ -2,12 +2,13 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { ArrowLeft, Bot, CircleAlert, Clock3, Plus, RefreshCw, ShieldCheck, Sparkles, X } from 'lucide-react';
+import { ArrowLeft, Bot, CircleAlert, Clock3, Plus, RefreshCw, ShieldCheck, Sparkles, X, BriefcaseBusiness, ListChecks, MessageSquareText, CheckCircle2, AlertTriangle } from 'lucide-react';
 
 type Agent = { id: string; name: string; title: string; description: string; responsibilities: string[]; color: string };
 type Task = { id: string; title: string; description: string; agentId: string; agentName: string; status: string; priority: string; actionScope: string; needsApproval: boolean; createdAt: string; result?: string };
 type AuditEntry = { id: string; actorEmail: string; action: string; taskId: string; agentId: string; details: string; createdAt: string };
 type ChatMessage = { role: 'user' | 'assistant'; content: string };
+type WorkspaceTab = 'overview' | 'work' | 'queue' | 'audit';
 type IntegrationStatus = { configured: boolean; method: string };
 
 const statusLabels: Record<string, string> = {
@@ -36,6 +37,9 @@ export default function AgentCommandCenterPage() {
   const [agentId, setAgentId] = useState('coordinator');
   const [priority, setPriority] = useState('normal');
   const [actionScope, setActionScope] = useState('analysis');
+  const [activeTab, setActiveTab] = useState<WorkspaceTab>('overview');
+  const [selectedTaskId, setSelectedTaskId] = useState('');
+  const [runningTaskId, setRunningTaskId] = useState('');
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -120,6 +124,9 @@ export default function AgentCommandCenterPage() {
   }
 
   async function executeTask(taskId: string) {
+    setSelectedTaskId(taskId);
+    setActiveTab('work');
+    setRunningTaskId(taskId);
     setError('');
     setNotice('');
     try {
@@ -130,11 +137,13 @@ export default function AgentCommandCenterPage() {
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || 'Não foi possível executar a tarefa.');
-      setNotice('Relatório de ' + (data.agentName || 'agente') + ' concluído e salvo no histórico.');
+      setNotice('Relatório de ' + (data.agentName || 'agente') + ' concluído e salvo na área de trabalho.');
       await load();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Falha ao executar a tarefa.');
       await load();
+    } finally {
+      setRunningTaskId('');
     }
   }
 
@@ -154,6 +163,11 @@ export default function AgentCommandCenterPage() {
       </header>
 
       <div className="mx-auto max-w-7xl space-y-8 px-5 py-8">
+        <nav className="flex flex-wrap gap-2 border-b border-neutral-200 pb-3" aria-label="Seções da central">
+          {([['overview', 'Visão geral', Bot], ['work', 'Área de trabalho', BriefcaseBusiness], ['queue', 'Fila de demandas', ListChecks], ['audit', 'Auditoria', ShieldCheck]] as const).map(([tab, label, Icon]) => <button key={tab} type="button" onClick={() => setActiveTab(tab)} aria-current={activeTab === tab ? 'page' : undefined} className={activeTab === tab ? 'inline-flex items-center gap-2 border border-black bg-black px-4 py-2.5 text-xs text-white' : 'inline-flex items-center gap-2 border border-neutral-300 bg-white px-4 py-2.5 text-xs text-neutral-700 hover:border-black'}><Icon size={14}/>{label}</button>)}
+        </nav>
+
+        {activeTab === 'overview' && <>
         <section className="grid gap-3 sm:grid-cols-4">
           <div className="border border-neutral-200 bg-white p-5"><p className="text-[10px] uppercase tracking-widest text-neutral-500">Agentes configurados</p><p className="mt-2 text-3xl font-light">{agents.length || 8}</p></div>
           <div className="border border-neutral-200 bg-white p-5"><p className="text-[10px] uppercase tracking-widest text-neutral-500">Demandas na fila</p><p className="mt-2 text-3xl font-light">{queuedCount}</p></div>
@@ -199,17 +213,45 @@ export default function AgentCommandCenterPage() {
           </div>
         </section>
 
-        <section className="border border-neutral-200 bg-white">
+        </>}
+        {activeTab === 'work' && <section className="grid gap-5 lg:grid-cols-[minmax(260px,0.8fr)_minmax(0,1.6fr)]">
+          <div className="border border-neutral-200 bg-white">
+            <div className="border-b border-neutral-200 px-5 py-4"><p className="text-[10px] uppercase tracking-widest text-neutral-500">Execução dos agentes</p><h2 className="mt-1 font-serif text-xl">Área de trabalho</h2><p className="mt-1 text-xs text-neutral-500">Selecione uma demanda para acompanhar o que aconteceu.</p></div>
+            <div className="max-h-[620px] divide-y divide-neutral-100 overflow-y-auto">
+              {tasks.filter((task) => ['in_progress', 'completed', 'failed', 'blocked'].includes(task.status)).length === 0 ? <p className="p-6 text-sm text-neutral-500">Ainda não há trabalhos iniciados. Execute uma demanda da fila para acompanhar aqui.</p> : tasks.filter((task) => ['in_progress', 'completed', 'failed', 'blocked'].includes(task.status)).map((task) => <button key={task.id} type="button" onClick={() => setSelectedTaskId(task.id)} className={selectedTaskId === task.id ? 'block w-full border-l-2 border-black bg-neutral-50 px-5 py-4 text-left' : 'block w-full px-5 py-4 text-left hover:bg-neutral-50'}>
+                <div className="flex items-center justify-between gap-2"><span className="text-xs font-medium">{task.title}</span><span className="shrink-0 text-[9px] uppercase tracking-wider text-neutral-500">{statusLabels[task.status] || task.status}</span></div><p className="mt-1 text-[10px] text-neutral-500">{task.agentName} · {new Date(task.createdAt).toLocaleString('pt-BR')}</p>
+              </button>)}
+            </div>
+          </div>
+          <div className="border border-neutral-200 bg-white">
+            {(() => {
+              const selected = tasks.find((task) => task.id === selectedTaskId) || tasks.find((task) => ['in_progress', 'completed', 'failed', 'blocked'].includes(task.status));
+              const events = selected ? audit.filter((entry) => entry.taskId === selected.id).slice().reverse() : [];
+              if (!selected) return <div className="p-10 text-center"><BriefcaseBusiness className="mx-auto text-neutral-400" size={28}/><h3 className="mt-3 font-serif text-xl">Seu espaço de trabalho</h3><p className="mx-auto mt-2 max-w-md text-sm leading-6 text-neutral-500">Quando um agente começar uma tarefa, ela aparecerá aqui com status, relatório, histórico de eventos e uma explicação do Atlas.</p></div>;
+              const explanation = selected.status === 'completed' ? 'O agente concluiu a tarefa e salvou um relatório. Confira as fontes consultadas, os resultados e as limitações declaradas.' : selected.status === 'failed' ? 'O agente tentou executar a tarefa, mas a execução falhou. O texto abaixo informa o erro registrado; nenhuma conclusão técnica deve ser considerada confirmada.' : selected.status === 'in_progress' ? 'O agente está trabalhando nesta demanda. O resultado ainda não foi finalizado.' : 'A tarefa está bloqueada e aguarda uma ação ou condição para continuar.';
+              return <div><div className="border-b border-neutral-200 px-5 py-4"><div className="flex flex-wrap items-center justify-between gap-2"><div><p className="text-[10px] uppercase tracking-widest text-neutral-500">{selected.agentName} · {scopeLabels[selected.actionScope] || selected.actionScope}</p><h2 className="mt-1 font-serif text-xl">{selected.title}</h2></div><span className="border border-neutral-300 px-3 py-1.5 text-[10px] uppercase tracking-wider">{statusLabels[selected.status] || selected.status}</span></div><p className="mt-2 text-xs leading-5 text-neutral-600">{selected.description}</p></div>
+                <div className="space-y-5 p-5"><div className="border border-sky-200 bg-sky-50/70 p-4"><div className="flex items-center gap-2 text-sky-900"><MessageSquareText size={16}/><p className="text-[10px] font-semibold uppercase tracking-widest">Atlas explica o que aconteceu</p></div><p className="mt-2 text-sm leading-6 text-sky-950">{explanation}</p></div>
+                  {runningTaskId === selected.id && <div className="flex items-center gap-2 border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900"><RefreshCw size={14} className="animate-spin"/> Execução em andamento. Aguarde a conclusão.</div>}
+                  <div><div className="mb-2 flex items-center gap-2"><CheckCircle2 size={15}/><h3 className="text-xs font-semibold uppercase tracking-wider">Resultado do agente</h3></div>{selected.result ? <pre className="whitespace-pre-wrap break-words border border-neutral-200 bg-[#fafaf9] p-4 font-sans text-xs leading-6 text-neutral-700">{selected.result}</pre> : <p className="border border-dashed border-neutral-300 p-4 text-xs text-neutral-500">Nenhum relatório foi salvo ainda.</p>}</div>
+                  <div><h3 className="mb-2 text-xs font-semibold uppercase tracking-wider">Linha do tempo</h3>{events.length ? <ol className="space-y-3">{events.map((entry) => <li key={entry.id} className="border-l-2 border-neutral-200 pl-3"><p className="text-xs font-medium">{auditLabels[entry.action] || entry.action}</p><p className="mt-1 text-[10px] text-neutral-500">{entry.details}</p><time className="text-[10px] text-neutral-400">{new Date(entry.createdAt).toLocaleString('pt-BR')}</time></li>)}</ol> : <p className="text-xs text-neutral-500">Nenhum evento de auditoria disponível para esta tarefa.</p>}</div>
+                  {selected.status === 'failed' && <div className="flex items-start gap-2 border border-amber-200 bg-amber-50 p-3 text-xs leading-5 text-amber-950"><AlertTriangle size={15} className="mt-0.5 shrink-0"/> A execução falhou. O erro está registrado; corrija a causa antes de tentar novamente.</div>}
+                </div></div>;
+            })()}
+          </div>
+        </section>}
+        {activeTab === 'queue' && <section className="border border-neutral-200 bg-white">
           <div className="flex items-center justify-between border-b border-neutral-200 px-5 py-4"><div><p className="text-[10px] uppercase tracking-widest text-neutral-500">Histórico operacional</p><h2 className="mt-1 font-serif text-xl">Fila de demandas</h2></div><span className="text-xs text-neutral-500">{tasks.length} registros</span></div>
           {loading ? <p className="p-6 text-sm text-neutral-500">Carregando demandas...</p> : tasks.length === 0 ? <div className="p-10 text-center"><Clock3 className="mx-auto text-neutral-400" size={25}/><p className="mt-3 text-sm">Nenhuma demanda registrada ainda.</p><p className="mt-1 text-xs text-neutral-500">Atribua a primeira atividade para começar a organizar a equipe.</p></div> : <div className="divide-y divide-neutral-100">{tasks.map((task) => <article key={task.id} className="grid gap-2 px-5 py-4 sm:grid-cols-[1fr_auto] sm:items-center"><div><div className="flex flex-wrap items-center gap-2"><h3 className="text-sm font-medium">{task.title}</h3><span className="border border-neutral-200 px-2 py-1 text-[9px] uppercase tracking-wider">{priorityLabels[task.priority] || task.priority}</span></div><p className="mt-1 text-xs text-neutral-600">{task.agentName} · {task.description}</p><p className="mt-2 text-[10px] uppercase tracking-wider text-neutral-500">Escopo: {scopeLabels[task.actionScope] || task.actionScope}</p><p className="mt-2 text-[10px] text-neutral-400">{new Date(task.createdAt).toLocaleString('pt-BR')}</p>{task.result && <div className="mt-3 whitespace-pre-wrap border border-emerald-100 bg-emerald-50/50 p-3 text-xs leading-5 text-neutral-700"><p className="mb-2 text-[9px] font-semibold uppercase tracking-widest text-emerald-800">Relatório do agente</p>{task.result}</div>}</div><div className="flex flex-wrap items-center gap-2"><span className="w-fit border border-neutral-200 px-3 py-1.5 text-[10px] uppercase tracking-wider">{statusLabels[task.status] || task.status}</span>{task.status === 'queued' && ['analysis','read'].includes(task.actionScope) && <button onClick={() => void executeTask(task.id)} className="border border-black bg-black px-3 py-1.5 text-[10px] uppercase tracking-wider text-white">Executar agente</button>}{task.status === 'awaiting_approval' && <><button onClick={() => void reviewTask(task.id, 'approve')} className="border border-emerald-700 px-3 py-1.5 text-[10px] uppercase tracking-wider text-emerald-800 hover:bg-emerald-50">Aprovar</button><button onClick={() => void reviewTask(task.id, 'reject')} className="border border-red-300 px-3 py-1.5 text-[10px] uppercase tracking-wider text-red-700 hover:bg-red-50">Rejeitar</button></>}{!['completed','failed','rejected','cancelled'].includes(task.status) && task.status !== 'awaiting_approval' && <button onClick={() => void reviewTask(task.id, 'cancel')} className="border border-neutral-300 px-3 py-1.5 text-[10px] uppercase tracking-wider">Cancelar</button>}</div></article>)}</div>}
         </section>
 
-        <section className="border border-neutral-200 bg-white">
+        </section>}
+        {activeTab === 'audit' && <section className="border border-neutral-200 bg-white">
           <div className="border-b border-neutral-200 px-5 py-4"><p className="text-[10px] uppercase tracking-widest text-neutral-500">Rastreabilidade</p><h2 className="mt-1 font-serif text-xl">Trilha de auditoria</h2></div>
           {audit.length === 0 ? <p className="p-5 text-xs text-neutral-500">Nenhum evento registrado.</p> : <div className="divide-y divide-neutral-100">{audit.map((entry) => <div key={entry.id} className="grid gap-1 px-5 py-3 sm:grid-cols-[1fr_auto]"><div><p className="text-xs font-medium">{auditLabels[entry.action] || entry.action}</p><p className="mt-1 text-[11px] text-neutral-500">{entry.actorEmail} · {entry.agentId} · {entry.details}</p></div><time className="text-[10px] text-neutral-400">{new Date(entry.createdAt).toLocaleString('pt-BR')}</time></div>)}</div>}
         </section>
 
-        <div className="flex items-start gap-3 border border-amber-200 bg-amber-50 p-4 text-xs leading-5 text-amber-950"><ShieldCheck size={17} className="mt-0.5 shrink-0"/><p><strong>Execução controlada:</strong> o motor atual executa tarefas de análise e leitura, salvando relatórios no histórico. Ele não altera código, banco de produção, pagamentos ou deployments. Essas operações exigem aprovação e integração específica com ferramentas autorizadas.</p></div>
+        </section>}
+        {activeTab === 'overview' && <div className="flex items-start gap-3 border border-amber-200 bg-amber-50 p-4 text-xs leading-5 text-amber-950"><ShieldCheck size={17} className="mt-0.5 shrink-0"/><p><strong>Execução controlada:</strong> o motor atual executa tarefas de análise e leitura, salvando relatórios no histórico. Ele não altera código, banco de produção, pagamentos ou deployments. Essas operações exigem aprovação e integração específica com ferramentas autorizadas.</p></div>
       </div>
 
       {showForm && <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setShowForm(false); }}>
