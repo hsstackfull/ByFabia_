@@ -85,7 +85,11 @@ async function collectGitHub(agentId: string): Promise<{ text: string; ok: boole
       const lines = source.split('\n');
       const numbered = lines.slice(0, 120).map((line, index) => String(index + 1).padStart(4, '0') + ' | ' + line).join('\n');
       const truncated = lines.length > 120 || numbered.length > 4200;
-      return 'ARQUIVO: ' + path + '\nBLOB SHA: ' + compact(file.sha, 64) + '\nLINHAS: ' + lines.length + (truncated ? ' (amostra truncada)' : ' (conteúdo completo nesta amostra)') + '\n' + numbered.slice(0, 4200);
+      const clipped = numbered.slice(0, 4200);
+      const sampleLines = clipped.split('\n');
+      if (clipped.length < numbered.length) sampleLines.pop();
+      const sample = sampleLines.join('\n');
+      return 'ARQUIVO: ' + path + '\nBLOB SHA: ' + compact(file.sha, 64) + '\nLINHAS TOTAIS: ' + lines.length + '; LINHAS DISPONÍVEIS NA AMOSTRA: ' + sampleLines.length + (truncated ? ' (amostra truncada)' : ' (conteúdo completo nesta amostra)') + '\n' + sample;
     } catch (error) {
       return 'ARQUIVO ' + path + ': não disponível (' + (error instanceof Error ? error.message : 'erro desconhecido') + ').';
     }
