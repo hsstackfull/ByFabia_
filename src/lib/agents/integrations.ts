@@ -73,16 +73,16 @@ async function collectGitHub(agentId: string): Promise<string> {
       const file = await getJson(base + '/contents/' + path, headers, 'GitHub (arquivo ' + path + ')');
       if (typeof file.content !== 'string' || file.encoding !== 'base64') return 'ARQUIVO ' + path + ': conteúdo não retornado em base64; não analisado.';
       const source = Buffer.from(file.content, 'base64').toString('utf8');
-      const lines = source.split('\\n');
-      const numbered = lines.slice(0, 120).map((line, index) => String(index + 1).padStart(4, '0') + ' | ' + line).join('\\n');
+      const lines = source.split('\n');
+      const numbered = lines.slice(0, 120).map((line, index) => String(index + 1).padStart(4, '0') + ' | ' + line).join('\n');
       const truncated = lines.length > 120 || numbered.length > 4200;
-      return 'ARQUIVO: ' + path + '\\nBLOB SHA: ' + compact(file.sha, 64) + '\\nLINHAS: ' + lines.length + (truncated ? ' (amostra truncada)' : ' (conteúdo completo nesta amostra)') + '\\n' + numbered.slice(0, 4200);
+      return 'ARQUIVO: ' + path + '\nBLOB SHA: ' + compact(file.sha, 64) + '\nLINHAS: ' + lines.length + (truncated ? ' (amostra truncada)' : ' (conteúdo completo nesta amostra)') + '\n' + numbered.slice(0, 4200);
     } catch (error) {
       return 'ARQUIVO ' + path + ': não disponível (' + (error instanceof Error ? error.message : 'erro desconhecido') + ').';
     }
   }));
 
-  return ['Fonte consultada: GitHub REST API; repositório fixo ' + GITHUB_REPO + '.', ...results, 'Amostra limitada de arquivos-fonte (somente leitura):', ...codeSnapshots.filter(Boolean)].join('\\n\\n');
+  return ['Fonte consultada: GitHub REST API; repositório fixo ' + GITHUB_REPO + '.', ...results, 'Amostra limitada de arquivos-fonte (somente leitura):', ...codeSnapshots.filter(Boolean)].join('\n\n');
 }
 
 async function collectVercel(): Promise<string> {
