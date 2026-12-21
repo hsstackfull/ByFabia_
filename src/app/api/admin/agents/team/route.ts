@@ -18,11 +18,11 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
 
-class GatewayRateLimitError extends Error {
+class GatewayTemporaryError extends Error {
   retryAfterMs: number;
   constructor(retryAfterMs: number) {
     super('Limite temporário do AI Gateway atingido.');
-    this.name = 'GatewayRateLimitError';
+    this.name = 'GatewayTemporaryError';
     this.retryAfterMs = retryAfterMs;
   }
 }
@@ -38,11 +38,12 @@ async function askModel(model: string, credential: string, system: string, user:
   if (!response.ok) {
     const body = await response.json().catch(() => ({}));
     const detail = typeof body?.error?.message === 'string' ? body.error.message.slice(0, 240) : '';
-    if (response.status === 429) {
+    if ([429, 502, 503, 504].includes(response.status)) {
       const retryHeader = Number(response.headers.get('retry-after') || 0);
       const retryMessage = detail.match(/retry after\\s+(\\d+)s?/i);
-      const seconds = retryHeader > 0 ? retryHeader : retryMessage ? Number(retryMessage[1]) : 20;
-      throw new GatewayRateLimitError(Math.max(5000, Math.min(60000, seconds * 1000 + 1500)));
+      const fallbackSeconds = response.status === 429 ? 20 : 15;
+      const seconds = retryHeader > 0 ? retryHeader : retryMessage ? Number(retryMessage[1]) : fallbackSeconds;
+      throw new GatewayTemporaryError(Math.max(5000, Math.min(60000, seconds * 1000 + 1500)));
     }
     throw new Error('AI Gateway HTTP ' + response.status + (detail ? ': ' + detail : ''));
   }
@@ -160,10 +161,10 @@ export async function POST(req: Request) {
           report,
         ].join('\n'));
       } catch (error) {
-        if (error instanceof GatewayRateLimitError) {
+        if (error instanceof GatewayTemporaryError) {
           nextSpecialist.status = 'queued';
           await nextSpecialist.save();
-          return NextResponse.json({ ok: false, groupId, rateLimited: true, retryAfterMs: error.retryAfterMs, message: 'O limite do AI Gateway foi atingido. A etapa foi preservada e será retomada automaticamente.' }, { status: 429, headers: { 'Retry-After': String(Math.ceil(error.retryAfterMs / 1000)) } });
+          return NextResponse.json({ ok: false, groupId, retryable: true, retryAfterMs: error.retryAfterMs, message: 'O AI Gateway está temporariamente indisponível ou limitado. A etapa foi preservada e será retomada automaticamente.' }, { status: error.message.includes('Limite') ? 429 : 503, headers: { 'Retry-After': String(Math.ceil(error.retryAfterMs / 1000)) } });
         }
         const message = error instanceof Error ? error.message : 'falha desconhecida';
         await writeResult(nextSpecialist, email, 'failed', 'Execução não concluída: ' + message);
@@ -207,7 +208,7 @@ export async function POST(req: Request) {
       if (error instanceof GatewayRateLimitError) {
         atlasTask.status = 'queued';
         await atlasTask.save();
-        return NextResponse.json({ ok: false, groupId, rateLimited: true, retryAfterMs: error.retryAfterMs, message: 'O limite do AI Gateway foi atingido. A consolidação do Atlas foi preservada para retomada automática.' }, { status: 429, headers: { 'Retry-After': String(Math.ceil(error.retryAfterMs / 1000)) } });
+        return NextResponse.json({ ok: false, groupId, retryable: true, retryAfterMs: error.retryAfterMs, message: 'O AI Gateway está temporariamente indisponível ou limitado. A consolidação do Atlas foi preservada para retomada automática.' }, { status: error.message.includes('Limite') ? 429 : 503, headers: { 'Retry-After': String(Math.ceil(error.retryAfterMs / 1000)) } });
       }
       await writeResult(atlasTask, email, 'failed', 'Atlas não conseguiu consolidar os relatórios: ' + (error instanceof Error ? error.message : 'falha desconhecida'));
     }
