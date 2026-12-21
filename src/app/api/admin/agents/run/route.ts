@@ -95,7 +95,7 @@ export async function POST(req: Request) {
     if (typeof report !== 'string' || !report.trim()) throw new Error('O agente não retornou um relatório válido.');
 
     task.status = 'completed';
-    task.result = (integration.sources.length ? 'FONTES CONSULTADAS: ' + integration.sources.join(', ') + '\\n\\n' : '') + report.trim();
+    task.result = (integration.sources.length ? 'FONTES CONSULTADAS: ' + integration.sources.join(', ') + '\n\n' : '') + report.trim();
     task.result = task.result.slice(0, 5000);
     await task.save();
     await AgentAuditLog.create({
