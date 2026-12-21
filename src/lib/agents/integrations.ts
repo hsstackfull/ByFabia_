@@ -19,9 +19,9 @@ async function getJson(url: string, headers: Record<string, string>, label: stri
 
 function redactSource(source: string): string {
   return source
-    .replace(/-----BEGIN [A-Z ]*PRIVATE KEY-----[\\s\\S]*?-----END [A-Z ]*PRIVATE KEY-----/g, '[REDACTED PRIVATE KEY]')
-    .replace(/((?:api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|password|passwd|secret)\\s*[:=]\\s*['"])[^'"]{6,}(['"])/gi, '$1[REDACTED]$2')
-    .replace(/(Bearer\\s+)[A-Za-z0-9._~+\\/-]{16,}/gi, '$1[REDACTED]')
+    .replace(/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----/g, '[REDACTED PRIVATE KEY]')
+    .replace(/((?:api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|password|passwd|secret)\s*[:=]\s*['"])[^'"]{6,}(['"])/gi, '$1[REDACTED]$2')
+    .replace(/(Bearer\s+)[A-Za-z0-9._~+\/-]{16,}/gi, '$1[REDACTED]')
     .replace(/(gh[pousr]_[A-Za-z0-9_]{20,})/g, '[REDACTED GITHUB TOKEN]')
     .replace(/(sk_live_[A-Za-z0-9]{12,}|APP_USR-[A-Za-z0-9-]{20,})/g, '[REDACTED PAYMENT SECRET]');
 }
@@ -92,7 +92,7 @@ async function collectGitHub(agentId: string): Promise<{ text: string; ok: boole
   }));
 
   const ok = results.some((result) => !result.includes('não foi possível consultar'));
-  return { text: ['Fonte consultada: GitHub REST API; repositório fixo ' + GITHUB_REPO + '.', ...results, 'Amostra limitada de arquivos-fonte (somente leitura):', ...codeSnapshots.filter(Boolean)].join('\\n\\n'), ok };
+  return { text: ['Fonte consultada: GitHub REST API; repositório fixo ' + GITHUB_REPO + '.', ...results, 'Amostra limitada de arquivos-fonte (somente leitura):', ...codeSnapshots.filter(Boolean)].join('\n\n'), ok };
 }
 
 async function collectVercel(): Promise<{ text: string; ok: boolean }> {
@@ -117,7 +117,7 @@ async function collectVercel(): Promise<{ text: string; ok: boolean }> {
     }
   }));
   const ok = results.some((result) => !result.includes('não foi possível consultar'));
-  return { text: ['Fonte consultada: Vercel REST API; projeto fixo ' + VERCEL_PROJECT_ID + '.', ...results].join('\\n'), ok };
+  return { text: ['Fonte consultada: Vercel REST API; projeto fixo ' + VERCEL_PROJECT_ID + '.', ...results].join('\n'), ok };
 }
 
 /**
