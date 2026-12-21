@@ -10,6 +10,7 @@ type AuditEntry = { id: string; actorEmail: string; action: string; taskId: stri
 type ChatMessage = { role: 'user' | 'assistant'; content: string };
 type WorkspaceTab = 'overview' | 'work' | 'queue' | 'audit';
 type IntegrationStatus = { configured: boolean; method: string };
+type MonitoringStatus = { configured: boolean; emailConfigured: boolean; schedule: string };
 
 const statusLabels: Record<string, string> = {
   awaiting_approval: 'Aguardando aprovação', queued: 'Na fila', in_progress: 'Em andamento', blocked: 'Bloqueada', completed: 'Concluída', failed: 'Falhou', rejected: 'Rejeitada', cancelled: 'Cancelada',
@@ -26,6 +27,7 @@ export default function AgentCommandCenterPage() {
   const [chatInput, setChatInput] = useState('');
   const [chatSending, setChatSending] = useState(false);
   const [integrations, setIntegrations] = useState<Record<string, IntegrationStatus>>({});
+  const [monitoring, setMonitoring] = useState<MonitoringStatus>({ configured: false, emailConfigured: false, schedule: 'Diariamente às 09:00 (horário de Brasília)' });
   const [modelName, setModelName] = useState('alibaba/qwen3-coder-30b-a3b');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -51,7 +53,7 @@ export default function AgentCommandCenterPage() {
       setAgents(data.agents || []);
       setTasks(data.tasks || []);
       const statusResponse = await fetch('/api/admin/agents/status', { cache: 'no-store' });
-      if (statusResponse.ok) { const statusData = await statusResponse.json(); setIntegrations(statusData.integrations || {}); setModelName(statusData.model || 'alibaba/qwen3-coder-30b-a3b'); }
+      if (statusResponse.ok) { const statusData = await statusResponse.json(); setIntegrations(statusData.integrations || {}); setMonitoring(statusData.monitoring || { configured: false, emailConfigured: false, schedule: 'Diariamente às 09:00 (horário de Brasília)' }); setModelName(statusData.model || 'alibaba/qwen3-coder-30b-a3b'); }
       const auditResponse = await fetch('/api/admin/agents/audit', { cache: 'no-store' });
       if (auditResponse.ok) { const auditData = await auditResponse.json(); setAudit(auditData.entries || []); }
     } catch (err) {
@@ -198,6 +200,16 @@ export default function AgentCommandCenterPage() {
           <div className="mb-4"><p className="text-[10px] uppercase tracking-widest text-neutral-500">Conexões do sistema</p><h2 className="mt-1 font-serif text-xl">Integrações</h2><p className="mt-1 text-xs text-neutral-500">Credenciais são verificadas no servidor; nenhum segredo é exibido no painel.</p></div>
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
             {([{ id: "aiGateway", name: "Vercel AI Gateway" }, { id: "github", name: "GitHub" }, { id: "vercel", name: "Vercel API" }, { id: "database", name: "MongoDB" }] as const).map((item) => { const status = integrations[item.id]; return <div key={item.id} className="border border-neutral-200 p-4"><div className="flex items-center justify-between gap-2"><p className="text-xs font-medium">{item.name}</p><span className={status?.configured ? "text-[9px] uppercase tracking-wider text-emerald-700" : "text-[9px] uppercase tracking-wider text-amber-700"}>{status?.configured ? "Conectado" : "Pendente"}</span></div><p className="mt-2 text-[10px] text-neutral-500">{status?.method === "vercel_oidc" ? "Autenticação OIDC" : status?.method === "api_key" ? "AI Gateway API Key" : status?.method === "server_token" ? "Token somente no servidor" : status?.method === "mongodb" ? "Conexão de banco" : "Aguardando configuração"}</p></div>; })}
+          </div>
+          <div className="mt-4 grid gap-3 sm:grid-cols-2">
+            <div className="border border-neutral-200 p-4">
+              <div className="flex items-center justify-between gap-2"><p className="text-xs font-medium">Monitoramento autônomo</p><span className={monitoring.configured ? "text-[9px] uppercase tracking-wider text-emerald-700" : "text-[9px] uppercase tracking-wider text-amber-700"}>{monitoring.configured ? "Agendamento configurado" : "CRON_SECRET pendente"}</span></div>
+              <p className="mt-2 text-[10px] text-neutral-500">{monitoring.schedule}</p>
+            </div>
+            <div className="border border-neutral-200 p-4">
+              <div className="flex items-center justify-between gap-2"><p className="text-xs font-medium">Feedback por e-mail</p><span className={monitoring.emailConfigured ? "text-[9px] uppercase tracking-wider text-emerald-700" : "text-[9px] uppercase tracking-wider text-amber-700"}>{monitoring.emailConfigured ? "Configurado" : "SMTP pendente"}</span></div>
+              <p className="mt-2 text-[10px] text-neutral-500">O Atlas envia o resumo diário para os administradores cadastrados em ADMIN_EMAIL.</p>
+            </div>
           </div>
           <p className="mt-4 text-[10px] text-neutral-500">Modelo configurado: <span className="font-mono">{modelName}</span></p>
         </section>
