@@ -29,7 +29,7 @@ export async function GET() {
     const tasks = await AgentTask.find({})
       .sort({ createdAt: -1 })
       .limit(50)
-      .select('title description agentId status priority actionScope needsApproval createdBy result reviewedBy reviewedAt reviewReason createdAt updatedAt')
+      .select('title description agentId status priority actionScope needsApproval createdBy result reviewedBy reviewedAt reviewReason runGroupId createdAt updatedAt')
       .lean()
       .exec();
 
@@ -50,6 +50,7 @@ export async function GET() {
         reviewReason: task.reviewReason || '',
         createdBy: task.createdBy,
         result: task.result || '',
+        runGroupId: task.runGroupId || '',
         createdAt: task.createdAt,
         updatedAt: task.updatedAt,
       })),
