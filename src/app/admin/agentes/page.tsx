@@ -154,28 +154,48 @@ export default function AgentCommandCenterPage() {
     if (teamRunning) return;
     setTeamRunning(true);
     setError('');
-    setNotice('');
+    setNotice('Preparando a auditoria e registrando as oito etapas...');
     try {
-      const response = await fetch('/api/admin/agents/team', {
+      const startResponse = await fetch('/api/admin/agents/team', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           objective: 'Realize uma auditoria técnica abrangente da ByFabia. Investigue a especialidade de cada agente usando evidências reais do GitHub e da Vercel disponíveis no contexto. Priorize autenticação, autorização, pagamentos, webhooks, APIs, arquitetura, qualidade, interface e persistência. Não altere código, dados, pagamentos ou deployments.',
         }),
       });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || 'Não foi possível iniciar a auditoria da equipe.');
-      await load();
-      if (data.atlasTaskId) {
-        setSelectedTaskId(data.atlasTaskId);
-        setActiveTab('work');
+      const started = await startResponse.json();
+      if (!startResponse.ok || !started.groupId) throw new Error(started.error || 'Não foi possível iniciar a auditoria.');
+
+      let finalData: any = null;
+      for (let step = 0; step < 9; step += 1) {
+        setNotice('Equipe trabalhando: etapa ' + (step + 1) + ' de 8. Cada agente salva seu relatório separadamente.');
+        const response = await fetch('/api/admin/agents/team', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'step', groupId: started.groupId }),
+        });
+        const data = await response.json();
+        if (response.status === 429 && data.rateLimited) {
+          const waitMs = Math.max(5000, Math.min(60000, Number(data.retryAfterMs) || 20000));
+          setNotice('Limite temporário do modelo. Relatórios preservados; retomando automaticamente em ' + Math.ceil(waitMs / 1000) + ' segundos...');
+          await new Promise((resolve) => window.setTimeout(resolve, waitMs));
+          step -= 1;
+          continue;
+        }
+        if (!response.ok) throw new Error(data.error || data.message || 'Falha na etapa ' + (step + 1) + '.');
+        if (data.atlasTaskId) { finalData = data; break; }
       }
-      const completed = Number(data.specialistsCompleted || 0);
-      const failed = Number(data.specialistsFailed || 0);
-      setNotice('Auditoria ' + (data.ok ? 'concluída' : 'parcial') + ': ' + completed + '/7 especialistas concluíram; ' + failed + ' falharam. Confira os relatórios individuais e a consolidação do Atlas.');
-      if (!data.ok) setError('A equipe não atingiu todos os critérios de conclusão. Consulte as falhas e lacunas no histórico.');
+      await load();
+      if (!finalData?.atlasTaskId) throw new Error('A execução foi iniciada, mas não chegou à consolidação do Atlas. Atualize a área de trabalho para retomar a execução.');
+      setSelectedTaskId(finalData.atlasTaskId);
+      setActiveTab('work');
+      const completed = Number(finalData.specialistsCompleted || 0);
+      const failed = Number(finalData.specialistsFailed || 0);
+      setNotice('Auditoria finalizada: ' + completed + '/7 especialistas concluíram; ' + failed + ' falharam. Os relatórios foram salvos individualmente.');
+      if (!finalData.ok) setError('A auditoria foi parcial. Consulte os relatórios e as limitações registradas pelo Atlas.');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Falha na auditoria coordenada.');
+      await load();
     } finally {
       setTeamRunning(false);
     }
