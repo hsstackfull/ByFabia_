@@ -175,7 +175,14 @@ export default function AgentCommandCenterPage() {
           body: JSON.stringify({ action: 'step', groupId: started.groupId }),
         });
         const data = await response.json();
-        if (!response.ok) throw new Error(data.error || 'Falha na etapa ' + (step + 1) + '.');
+        if (response.status === 429 && data.rateLimited) {
+          const waitMs = Math.max(5000, Math.min(60000, Number(data.retryAfterMs) || 20000));
+          setNotice('Limite temporário do modelo. Relatórios preservados; retomando automaticamente em ' + Math.ceil(waitMs / 1000) + ' segundos...');
+          await new Promise((resolve) => window.setTimeout(resolve, waitMs));
+          step -= 1;
+          continue;
+        }
+        if (!response.ok) throw new Error(data.error || data.message || 'Falha na etapa ' + (step + 1) + '.');
         if (data.atlasTaskId) { finalData = data; break; }
       }
       await load();
