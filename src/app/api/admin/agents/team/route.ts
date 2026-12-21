@@ -29,7 +29,7 @@ type SpecialistReview = {
 
 function evidenceCheck(report: string, context: string): string {
   const fileLines = new Map<string, number>();
-  const pattern = /ARQUIVO: ([^\n]+)\nBLOB SHA: [^\n]+\nLINHAS: (\d+)/g;
+  const pattern = /ARQUIVO: ([^\n]+)\nBLOB SHA: [^\n]+\nLINHAS TOTAIS: \d+; LINHAS DISPONÍVEIS NA AMOSTRA: (\d+)/g;
   for (const match of context.matchAll(pattern)) fileLines.set(match[1].trim(), Number(match[2]));
 
   const citationPattern = /([A-Za-z0-9_./[\]-]+\.(?:ts|tsx|js|jsx|json|css|mjs|cjs)):L(\d+)(?:-L(\d+))?/g;
