@@ -20,10 +20,12 @@ export const maxDuration = 60;
 
 class GatewayTemporaryError extends Error {
   retryAfterMs: number;
-  constructor(retryAfterMs: number) {
-    super('Limite temporário do AI Gateway atingido.');
+  statusCode: number;
+  constructor(retryAfterMs: number, statusCode: number) {
+    super('AI Gateway temporariamente indisponível ou limitado.');
     this.name = 'GatewayTemporaryError';
     this.retryAfterMs = retryAfterMs;
+    this.statusCode = statusCode;
   }
 }
 
@@ -43,7 +45,7 @@ async function askModel(model: string, credential: string, system: string, user:
       const retryMessage = detail.match(/retry after\\s+(\\d+)s?/i);
       const fallbackSeconds = response.status === 429 ? 20 : 15;
       const seconds = retryHeader > 0 ? retryHeader : retryMessage ? Number(retryMessage[1]) : fallbackSeconds;
-      throw new GatewayTemporaryError(Math.max(5000, Math.min(60000, seconds * 1000 + 1500)));
+      throw new GatewayTemporaryError(Math.max(5000, Math.min(60000, seconds * 1000 + 1500)), response.status);
     }
     throw new Error('AI Gateway HTTP ' + response.status + (detail ? ': ' + detail : ''));
   }
@@ -164,7 +166,7 @@ export async function POST(req: Request) {
         if (error instanceof GatewayTemporaryError) {
           nextSpecialist.status = 'queued';
           await nextSpecialist.save();
-          return NextResponse.json({ ok: false, groupId, retryable: true, retryAfterMs: error.retryAfterMs, message: 'O AI Gateway está temporariamente indisponível ou limitado. A etapa foi preservada e será retomada automaticamente.' }, { status: error.message.includes('Limite') ? 429 : 503, headers: { 'Retry-After': String(Math.ceil(error.retryAfterMs / 1000)) } });
+          return NextResponse.json({ ok: false, groupId, retryable: true, retryAfterMs: error.retryAfterMs, message: 'O AI Gateway está temporariamente indisponível ou limitado. A etapa foi preservada e será retomada automaticamente.' }, { status: error.statusCode, headers: { 'Retry-After': String(Math.ceil(error.retryAfterMs / 1000)) } });
         }
         const message = error instanceof Error ? error.message : 'falha desconhecida';
         await writeResult(nextSpecialist, email, 'failed', 'Execução não concluída: ' + message);
