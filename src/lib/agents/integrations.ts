@@ -17,14 +17,23 @@ async function getJson(url: string, headers: Record<string, string>, label: stri
   return response.json() as Promise<JsonRecord>;
 }
 
+function redactSource(source: string): string {
+  return source
+    .replace(/-----BEGIN [A-Z ]*PRIVATE KEY-----[\\s\\S]*?-----END [A-Z ]*PRIVATE KEY-----/g, '[REDACTED PRIVATE KEY]')
+    .replace(/((?:api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|password|passwd|secret)\\s*[:=]\\s*['"])[^'"]{6,}(['"])/gi, '$1[REDACTED]$2')
+    .replace(/(Bearer\\s+)[A-Za-z0-9._~+\\/-]{16,}/gi, '$1[REDACTED]')
+    .replace(/(gh[pousr]_[A-Za-z0-9_]{20,})/g, '[REDACTED GITHUB TOKEN]')
+    .replace(/(sk_live_[A-Za-z0-9]{12,}|APP_USR-[A-Za-z0-9-]{20,})/g, '[REDACTED PAYMENT SECRET]');
+}
+
 function compact(value: unknown, max = 500): string {
   if (typeof value !== 'string') return '';
   return value.replace(/[\r\n\t]+/g, ' ').trim().slice(0, max);
 }
 
-async function collectGitHub(agentId: string): Promise<string> {
+async function collectGitHub(agentId: string): Promise<{ text: string; ok: boolean }> {
   const token = process.env.BYFABIA_GITHUB_TOKEN;
-  if (!token) return 'GitHub: não conectado — variável BYFABIA_GITHUB_TOKEN ausente no servidor.';
+  if (!token) return { text: 'GitHub: não conectado — variável BYFABIA_GITHUB_TOKEN ausente no servidor.', ok: false };
   const headers = {
     Authorization: 'Bearer ' + token,
     Accept: 'application/vnd.github+json',
@@ -72,7 +81,7 @@ async function collectGitHub(agentId: string): Promise<string> {
     try {
       const file = await getJson(base + '/contents/' + path, headers, 'GitHub (arquivo ' + path + ')');
       if (typeof file.content !== 'string' || file.encoding !== 'base64') return 'ARQUIVO ' + path + ': conteúdo não retornado em base64; não analisado.';
-      const source = Buffer.from(file.content, 'base64').toString('utf8');
+      const source = redactSource(Buffer.from(file.content, 'base64').toString('utf8'));
       const lines = source.split('\n');
       const numbered = lines.slice(0, 120).map((line, index) => String(index + 1).padStart(4, '0') + ' | ' + line).join('\n');
       const truncated = lines.length > 120 || numbered.length > 4200;
@@ -85,9 +94,9 @@ async function collectGitHub(agentId: string): Promise<string> {
   return ['Fonte consultada: GitHub REST API; repositório fixo ' + GITHUB_REPO + '.', ...results, 'Amostra limitada de arquivos-fonte (somente leitura):', ...codeSnapshots.filter(Boolean)].join('\n\n');
 }
 
-async function collectVercel(): Promise<string> {
+async function collectVercel(): Promise<{ text: string; ok: boolean }> {
   const token = process.env.BYFABIA_VERCEL_TOKEN;
-  if (!token) return 'Vercel: não conectado — variável BYFABIA_VERCEL_TOKEN ausente no servidor.';
+  if (!token) return { text: 'Vercel: não conectado — variável BYFABIA_VERCEL_TOKEN ausente no servidor.', ok: false };
   const headers = { Authorization: 'Bearer ' + token, Accept: 'application/json' };
   const query = new URLSearchParams({ projectId: VERCEL_PROJECT_ID, teamId: VERCEL_TEAM_ID, limit: '8' });
   const endpoints = [
@@ -118,7 +127,9 @@ async function collectVercel(): Promise<string> {
  * Tokens are used only server-side and are never included in the returned text.
  */
 export async function collectAgentContext(agentId: string): Promise<{ context: string; sources: string[] }> {
-  const [github, vercel] = await Promise.all([collectGitHub(agentId), collectVercel()]);
+  const [githubResult, vercelResult] = await Promise.all([collectGitHub(agentId), collectVercel()]);
+  const github = githubResult.text;
+  const vercel = vercelResult.text;
   const roleNotes: Record<string, string> = {
     coordinator: 'Consolide os achados da equipe e priorize riscos e decisões.',
     github: 'Especialidade: repositório, branches, commits, pull requests e histórico.',
@@ -130,8 +141,8 @@ export async function collectAgentContext(agentId: string): Promise<{ context: s
     database: 'Especialidade: MongoDB, modelos, integridade, consultas e disponibilidade. Não afirme acesso a dados de clientes.',
   };
   const sources: string[] = [];
-  if (process.env.BYFABIA_GITHUB_TOKEN) sources.push('GitHub REST API (somente leitura)');
-  if (process.env.BYFABIA_VERCEL_TOKEN) sources.push('Vercel REST API (somente leitura)');
+  if (githubResult.ok) sources.push('GitHub REST API (somente leitura; consulta concluída)');
+  if (vercelResult.ok) sources.push('Vercel REST API (somente leitura; consulta concluída)');
   const context = [
     'AGENTE: ' + agentId,
     'FOCO: ' + (roleNotes[agentId] || 'Análise geral.'),
