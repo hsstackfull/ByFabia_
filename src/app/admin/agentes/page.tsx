@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { ArrowLeft, Bot, CircleAlert, Clock3, Plus, RefreshCw, ShieldCheck, Sparkles, X, BriefcaseBusiness, ListChecks, MessageSquareText, CheckCircle2, AlertTriangle } from 'lucide-react';
 
 type Agent = { id: string; name: string; title: string; description: string; responsibilities: string[]; color: string };
-type Task = { id: string; title: string; description: string; agentId: string; agentName: string; status: string; priority: string; actionScope: string; needsApproval: boolean; createdAt: string; result?: string };
+type Task = { id: string; title: string; description: string; agentId: string; agentName: string; status: string; priority: string; actionScope: string; needsApproval: boolean; createdAt: string; result?: string; runGroupId?: string };
 type AuditEntry = { id: string; actorEmail: string; action: string; taskId: string; agentId: string; details: string; createdAt: string };
 type ChatMessage = { role: 'user' | 'assistant'; content: string };
 type WorkspaceTab = 'overview' | 'work' | 'queue' | 'audit';
@@ -42,6 +42,7 @@ export default function AgentCommandCenterPage() {
   const [activeTab, setActiveTab] = useState<WorkspaceTab>('overview');
   const [selectedTaskId, setSelectedTaskId] = useState('');
   const [runningTaskId, setRunningTaskId] = useState('');
+  const [teamRunning, setTeamRunning] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -149,6 +150,37 @@ export default function AgentCommandCenterPage() {
     }
   }
 
+  async function executeTeamAudit() {
+    if (teamRunning) return;
+    setTeamRunning(true);
+    setError('');
+    setNotice('');
+    try {
+      const response = await fetch('/api/admin/agents/team', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          objective: 'Realize uma auditoria técnica abrangente da ByFabia. Investigue a especialidade de cada agente usando evidências reais do GitHub e da Vercel disponíveis no contexto. Priorize autenticação, autorização, pagamentos, webhooks, APIs, arquitetura, qualidade, interface e persistência. Não altere código, dados, pagamentos ou deployments.',
+        }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'Não foi possível iniciar a auditoria da equipe.');
+      await load();
+      if (data.atlasTaskId) {
+        setSelectedTaskId(data.atlasTaskId);
+        setActiveTab('work');
+      }
+      const completed = Number(data.specialistsCompleted || 0);
+      const failed = Number(data.specialistsFailed || 0);
+      setNotice('Auditoria ' + (data.ok ? 'concluída' : 'parcial') + ': ' + completed + '/7 especialistas concluíram; ' + failed + ' falharam. Confira os relatórios individuais e a consolidação do Atlas.');
+      if (!data.ok) setError('A equipe não atingiu todos os critérios de conclusão. Consulte as falhas e lacunas no histórico.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Falha na auditoria coordenada.');
+    } finally {
+      setTeamRunning(false);
+    }
+  }
+
   const queuedCount = tasks.filter((task) => task.status === 'queued').length;
   const completedCount = tasks.filter((task) => task.status === 'completed').length;
 
@@ -160,7 +192,10 @@ export default function AgentCommandCenterPage() {
             <Link href="/admin" className="mb-2 inline-flex items-center gap-2 text-xs uppercase tracking-widest text-neutral-500 hover:text-black"><ArrowLeft size={14}/> Voltar ao painel</Link>
             <div className="flex items-center gap-3"><Bot size={25}/><div><p className="text-[10px] uppercase tracking-[0.25em] text-neutral-500">BYFABIA • ADMINISTRAÇÃO</p><h1 className="font-serif text-2xl tracking-wide">AI Command Center</h1></div></div>
           </div>
-          <button onClick={() => void load()} disabled={loading} className="inline-flex items-center gap-2 border border-neutral-300 bg-white px-4 py-2 text-xs uppercase tracking-wider hover:border-black disabled:opacity-50"><RefreshCw size={14} className={loading ? 'animate-spin' : ''}/> Atualizar</button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button onClick={() => void executeTeamAudit()} disabled={teamRunning || loading} className="inline-flex items-center gap-2 bg-black px-4 py-2 text-xs uppercase tracking-wider text-white hover:bg-neutral-800 disabled:opacity-50"><Sparkles size={14} className={teamRunning ? 'animate-pulse' : ''}/> {teamRunning ? 'Equipe trabalhando...' : 'Executar equipe completa'}</button>
+            <button onClick={() => void load()} disabled={loading || teamRunning} className="inline-flex items-center gap-2 border border-neutral-300 bg-white px-4 py-2 text-xs uppercase tracking-wider hover:border-black disabled:opacity-50"><RefreshCw size={14} className={loading ? 'animate-spin' : ''}/> Atualizar</button>
+          </div>
         </div>
       </header>
 
@@ -197,9 +232,9 @@ export default function AgentCommandCenterPage() {
           <p className="border-t border-neutral-100 px-4 py-2 text-[10px] leading-4 text-neutral-500">Demandas de análise e leitura podem ser executadas pelos agentes e gerar relatórios salvos. Alterações de código, banco, pagamentos e publicação continuam exigindo aprovação e não são executadas por este motor.</p>
         </section>
         <section className="border border-neutral-200 bg-white p-5">
-          <div className="mb-4"><p className="text-[10px] uppercase tracking-widest text-neutral-500">Conexões do sistema</p><h2 className="mt-1 font-serif text-xl">Integrações</h2><p className="mt-1 text-xs text-neutral-500">Credenciais são verificadas no servidor; nenhum segredo é exibido no painel.</p></div>
+          <div className="mb-4"><p className="text-[10px] uppercase tracking-widest text-neutral-500">Conexões do sistema</p><h2 className="mt-1 font-serif text-xl">Integrações</h2><p className="mt-1 text-xs text-neutral-500">O painel indica presença de configuração, não valida a credencial nem garante acesso à integração. Nenhum segredo é exibido.</p></div>
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-            {([{ id: "aiGateway", name: "Vercel AI Gateway" }, { id: "github", name: "GitHub" }, { id: "vercel", name: "Vercel API" }, { id: "database", name: "MongoDB" }] as const).map((item) => { const status = integrations[item.id]; return <div key={item.id} className="border border-neutral-200 p-4"><div className="flex items-center justify-between gap-2"><p className="text-xs font-medium">{item.name}</p><span className={status?.configured ? "text-[9px] uppercase tracking-wider text-emerald-700" : "text-[9px] uppercase tracking-wider text-amber-700"}>{status?.configured ? "Conectado" : "Pendente"}</span></div><p className="mt-2 text-[10px] text-neutral-500">{status?.method === "vercel_oidc" ? "Autenticação OIDC" : status?.method === "api_key" ? "AI Gateway API Key" : status?.method === "server_token" ? "Token somente no servidor" : status?.method === "mongodb" ? "Conexão de banco" : "Aguardando configuração"}</p></div>; })}
+            {([{ id: "aiGateway", name: "Vercel AI Gateway" }, { id: "github", name: "GitHub" }, { id: "vercel", name: "Vercel API" }, { id: "database", name: "MongoDB" }] as const).map((item) => { const status = integrations[item.id]; return <div key={item.id} className="border border-neutral-200 p-4"><div className="flex items-center justify-between gap-2"><p className="text-xs font-medium">{item.name}</p><span className={status?.configured ? "text-[9px] uppercase tracking-wider text-emerald-700" : "text-[9px] uppercase tracking-wider text-amber-700"}>{status?.configured ? "Configurado" : "Pendente"}</span></div><p className="mt-2 text-[10px] text-neutral-500">{status?.method === "vercel_oidc" ? "Autenticação OIDC" : status?.method === "api_key" ? "AI Gateway API Key" : status?.method === "server_token" ? "Token somente no servidor" : status?.method === "mongodb" ? "Conexão de banco" : "Aguardando configuração"}</p></div>; })}
           </div>
           <div className="mt-4 grid gap-3 sm:grid-cols-2">
             <div className="border border-neutral-200 p-4">

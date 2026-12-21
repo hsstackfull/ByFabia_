@@ -6,6 +6,8 @@
 - Sete análises independentes: Forge, Pulse, Auré, Nexus, Sentinel, Verifier e Vault.
 - Uma consolidação final do Atlas.
 - Relatórios individuais e consolidação salvos na Área de Trabalho e na trilha de auditoria.
+- Botão **Executar equipe completa** na Área de Trabalho para iniciar uma auditoria sob demanda, além do monitoramento diário.
+- Cada auditoria sob demanda agrupa os oito registros com um identificador `runGroupId`.
 - Envio do resumo diário por e-mail quando SMTP estiver configurado.
 - Execução somente leitura: o monitor não altera código, banco de produção, pagamentos nem deployments.
 
@@ -37,6 +39,16 @@ O arquivo `vercel.json` registra:
 
 A Vercel envia a chamada agendada com `Authorization: Bearer <CRON_SECRET>`. A rota rejeita chamadas sem o segredo.
 
+## Auditoria sob demanda
+
+- Endpoint: `POST /api/admin/agents/team` (exige sessão administrativa).
+- Corpo: `{ "objective": "..." }`, com objetivo de pelo menos 10 caracteres.
+- O endpoint executa sete especialistas em paralelo e solicita ao Atlas uma consolidação.
+- Cada relatório é salvo individualmente; o relatório do Atlas também é salvo.
+- A validação automática verifica se referências `arquivo:Lx-Ly` correspondem a arquivos e intervalos presentes no contexto coletado. Isso não prova, por si só, que a interpretação do agente está correta.
+- Há limite de três auditorias por administrador a cada dez minutos.
+- A resposta informa quantos especialistas concluíram, quantos falharam e o identificador do relatório do Atlas.
+
 ## Como confirmar
 
 1. Faça o merge desta branch após revisar o Preview.
@@ -47,7 +59,8 @@ A Vercel envia a chamada agendada com `Authorization: Bearer <CRON_SECRET>`. A r
 
 ## Limitações importantes desta primeira versão
 
-- A análise é baseada em metadados de GitHub/Vercel e em uma amostra limitada de arquivos-fonte; não é uma varredura completa do repositório.
+- A análise é baseada em metadados de GitHub/Vercel e em amostras limitadas de arquivos-fonte; não é uma varredura completa do repositório.
+- Os valores de segredos detectados por padrões conhecidos são redigidos antes do envio dos trechos ao modelo. A redação por padrões não garante detectar todos os formatos de segredo.
 - Auré não recebe screenshots/renderização do site nesta rotina.
 - Verifier não executa suíte de testes; aponta riscos e testes recomendados com base no material disponível.
 - Vault não consulta coleções nem dados de clientes no MongoDB; não faz auditoria operacional do banco.
