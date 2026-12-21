@@ -57,7 +57,24 @@ async function collectGitHub(): Promise<string> {
       return label + ': não foi possível consultar — ' + (error instanceof Error ? error.message : 'erro desconhecido') + '.';
     }
   }));
-  return ['Fonte consultada: GitHub REST API; repositório fixo ' + GITHUB_REPO + '.', ...results].join('\n');
+  const codePaths = [
+    'package.json',
+    'src/lib/auth.ts',
+    'src/lib/admin-auth.ts',
+    'src/app/api/checkout/route.ts',
+    'src/app/api/webhooks/mercadopago/route.ts',
+  ];
+  const codeSnapshots = await Promise.all(codePaths.map(async (path) => {
+    try {
+      const file = await getJson(base + '/contents/' + path, headers, 'GitHub (arquivo ' + path + ')');
+      if (typeof file.content !== 'string' || file.encoding !== 'base64') return '';
+      const source = Buffer.from(file.content, 'base64').toString('utf8');
+      return 'ARQUIVO ' + path + ':\\n' + source.slice(0, 1800);
+    } catch {
+      return '';
+    }
+  }));
+  return ['Fonte consultada: GitHub REST API; repositório fixo ' + GITHUB_REPO + '.', ...results, 'Amostra limitada de arquivos-fonte (somente leitura):', ...codeSnapshots.filter(Boolean)].join('\\n\\n');
 }
 
 async function collectVercel(): Promise<string> {
