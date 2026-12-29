@@ -154,12 +154,13 @@ export default function AgentCommandCenterPage() {
     if (teamRunning) return;
     setTeamRunning(true);
     setError('');
-    setNotice('Preparando a auditoria e registrando as oito etapas...');
+    setNotice('Preparando a auditoria dos 20 agentes e registrando 19 especialidades mais a supervisão do Atlas...');
     try {
       const startResponse = await fetch('/api/admin/agents/team', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          action: 'start',
           objective: 'Realize uma auditoria técnica abrangente da ByFabia. Investigue a especialidade de cada agente usando evidências reais do GitHub e da Vercel disponíveis no contexto. Priorize autenticação, autorização, pagamentos, webhooks, APIs, arquitetura, qualidade, interface e persistência. Não altere código, dados, pagamentos ou deployments.',
         }),
       });
@@ -167,17 +168,20 @@ export default function AgentCommandCenterPage() {
       if (!startResponse.ok || !started.groupId) throw new Error(started.error || 'Não foi possível iniciar a auditoria.');
 
       let finalData: any = null;
-      for (let step = 0; step < 9; step += 1) {
-        setNotice('Equipe trabalhando: etapa ' + (step + 1) + ' de 8. Cada agente salva seu relatório separadamente.');
+      let transientRetries = 0;
+      for (let step = 0; step < 20; step += 1) {
+        setNotice('Equipe trabalhando: etapa ' + (step + 1) + ' de 20. Os 19 especialistas trabalham individualmente; Atlas revisa e cobra as entregas na etapa final.');
         const response = await fetch('/api/admin/agents/team', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ action: 'step', groupId: started.groupId }),
         });
         const data = await response.json();
-        if (response.status === 429 && data.rateLimited) {
-          const waitMs = Math.max(5000, Math.min(60000, Number(data.retryAfterMs) || 20000));
-          setNotice('Limite temporário do modelo. Relatórios preservados; retomando automaticamente em ' + Math.ceil(waitMs / 1000) + ' segundos...');
+        if ([429, 502, 503, 504].includes(response.status) && data.retryable) {
+          transientRetries += 1;
+          if (transientRetries > 12) throw new Error('O AI Gateway continua indisponível após 12 tentativas. Os relatórios concluídos foram preservados; atualize a página para retomar.');
+          const waitMs = Math.max(5000, Math.min(60000, Number(data.retryAfterMs) || Math.min(45000, transientRetries * 10000)));
+          setNotice('AI Gateway temporariamente indisponível. Relatórios preservados; tentativa ' + transientRetries + '/12 em ' + Math.ceil(waitMs / 1000) + ' segundos...');
           await new Promise((resolve) => window.setTimeout(resolve, waitMs));
           step -= 1;
           continue;
@@ -191,7 +195,7 @@ export default function AgentCommandCenterPage() {
       setActiveTab('work');
       const completed = Number(finalData.specialistsCompleted || 0);
       const failed = Number(finalData.specialistsFailed || 0);
-      setNotice('Auditoria finalizada: ' + completed + '/7 especialistas concluíram; ' + failed + ' falharam. Os relatórios foram salvos individualmente.');
+      setNotice('Auditoria finalizada: ' + completed + '/19 especialistas concluíram; ' + failed + ' falharam. Atlas supervisionou as evidências e registrou as pendências. Os relatórios foram salvos individualmente.');
       if (!finalData.ok) setError('A auditoria foi parcial. Consulte os relatórios e as limitações registradas pelo Atlas.');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Falha na auditoria coordenada.');

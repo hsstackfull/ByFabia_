@@ -1,10 +1,20 @@
 import { NextResponse } from 'next/server';
+import { z } from 'zod';
 import type { Model } from 'mongoose';
 import { getCurrentAdmin } from '@/lib/admin-auth';
+import { readJsonBody } from '@/lib/request-body';
 import { connectDB } from '@/lib/mongodb';
 import StoreSettingsModel from '@/models/StoreSettings';
 
 const StoreSettings = StoreSettingsModel as unknown as Model<any>;
+
+const settingsSchema = z.object({
+  freeShippingMin: z.number().finite().min(0).max(10000000).optional(),
+  defaultCraftingDays: z.number().int().min(1).max(365).optional(),
+  collections: z.array(z.string().trim().min(1).max(120)).max(50).optional(),
+  categories: z.array(z.string().trim().min(1).max(60)).max(50).optional(),
+  markSynced: z.boolean().optional(),
+}).strict().refine((value) => Object.keys(value).length > 0, 'Informe ao menos uma configuração.');
 
 export async function PUT(req: Request) {
   if (!(await getCurrentAdmin())) {
@@ -12,28 +22,18 @@ export async function PUT(req: Request) {
   }
 
   try {
-    const body = await req.json();
-    const updateFields: Record<string, any> = {};
+    const bodyResult = await readJsonBody(req, 8 * 1024);
+    if (!bodyResult.ok) return NextResponse.json({ error: bodyResult.reason === 'too_large' ? 'Solicitação muito grande.' : 'JSON inválido.' }, { status: bodyResult.reason === 'too_large' ? 413 : 400 });
+    const parsed = settingsSchema.safeParse(bodyResult.value);
+    if (!parsed.success) return NextResponse.json({ error: 'Configurações inválidas.' }, { status: 400 });
+    const body = parsed.data;
+    const updateFields: Record<string, unknown> = {};
 
-    if (typeof body.freeShippingMin === 'number') {
-      updateFields.freeShippingMin = Math.max(0, body.freeShippingMin);
-    }
-    if (typeof body.defaultCraftingDays === 'number') {
-      updateFields.defaultCraftingDays = Math.max(1, body.defaultCraftingDays);
-    }
-    if (Array.isArray(body.collections)) {
-      updateFields.collections = body.collections
-        .map((c: any) => String(c).trim())
-        .filter(Boolean);
-    }
-    if (Array.isArray(body.categories)) {
-      updateFields.categories = body.categories
-        .map((c: any) => String(c).trim())
-        .filter(Boolean);
-    }
-    if (body.markSynced) {
-      updateFields.lastMercadoLivreSync = new Date();
-    }
+    if (body.freeShippingMin !== undefined) updateFields.freeShippingMin = body.freeShippingMin;
+    if (body.defaultCraftingDays !== undefined) updateFields.defaultCraftingDays = body.defaultCraftingDays;
+    if (body.collections !== undefined) updateFields.collections = body.collections;
+    if (body.categories !== undefined) updateFields.categories = body.categories;
+    if (body.markSynced === true) updateFields.lastMercadoLivreSync = new Date();
 
     await connectDB();
     const updated: any = await StoreSettings.findOneAndUpdate(

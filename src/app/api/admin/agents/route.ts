@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import type { Model } from 'mongoose';
 import { getCurrentAdmin } from '@/lib/admin-auth';
+import { readJsonBody } from '@/lib/request-body';
 import { connectDB } from '@/lib/mongodb';
 import AgentTaskModel from '@/models/AgentTask';
 import AgentAuditLogModel from '@/models/AgentAuditLog';
@@ -12,7 +13,7 @@ const AgentAuditLog = AgentAuditLogModel as unknown as Model<any>;
 const taskSchema = z.object({
   title: z.string().trim().min(3).max(140),
   description: z.string().trim().min(5).max(3000),
-  agentId: z.enum(['coordinator', 'github', 'vercel', 'design', 'engineering', 'security', 'qa', 'database']),
+  agentId: z.enum(['coordinator', 'github', 'vercel', 'design', 'engineering', 'security', 'qa', 'database', 'commerce', 'payments', 'shipping', 'identity', 'frontend', 'backend', 'performance', 'seo', 'accessibility', 'observability', 'compliance', 'content']),
   priority: z.enum(['low', 'normal', 'high', 'critical']).default('normal'),
   actionScope: z.enum(['analysis', 'read', 'code_change', 'data_change', 'deployment', 'payment']).default('analysis'),
 }).strict();
@@ -65,7 +66,9 @@ export async function POST(req: Request) {
   if (!admin) return NextResponse.json({ error: 'Acesso negado.' }, { status: 403 });
 
   try {
-    const parsed = taskSchema.safeParse(await req.json());
+    const body = await readJsonBody(req, 8 * 1024);
+    if (!body.ok) return NextResponse.json({ error: body.reason === 'too_large' ? 'Solicitação muito grande.' : 'JSON inválido.' }, { status: body.reason === 'too_large' ? 413 : 400 });
+    const parsed = taskSchema.safeParse(body.value);
     if (!parsed.success) return NextResponse.json({ error: 'Informe título, descrição, agente e prioridade válidos.' }, { status: 400 });
 
     const db = await connectDB();

@@ -6,7 +6,7 @@ const AgentTaskSchema = new Schema({
   agentId: {
     type: String,
     required: true,
-    enum: ['coordinator', 'github', 'vercel', 'design', 'engineering', 'security', 'qa', 'database'],
+    enum: ['coordinator', 'github', 'vercel', 'design', 'engineering', 'security', 'qa', 'database', 'commerce', 'payments', 'shipping', 'identity', 'frontend', 'backend', 'performance', 'seo', 'accessibility', 'observability', 'compliance', 'content'],
   },
   status: { type: String, enum: ['awaiting_approval', 'queued', 'in_progress', 'blocked', 'completed', 'failed', 'rejected', 'cancelled'], default: 'awaiting_approval' },
   actionScope: { type: String, enum: ['analysis', 'read', 'code_change', 'data_change', 'deployment', 'payment'], default: 'analysis' },

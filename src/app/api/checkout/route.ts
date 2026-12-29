@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import type { Model } from 'mongoose';
 import { getSession } from '@/lib/auth';
+import { readJsonBody } from '@/lib/request-body';
 import { connectDB } from '@/lib/mongodb';
 import UserModel from '@/models/User';
 import ProductModel from '@/models/Product';
@@ -36,7 +37,9 @@ export async function POST(request: Request) {
   const session = await getSession();
   if (!session) return NextResponse.json({ error: 'Entre na sua conta para continuar.' }, { status: 401 });
 
-  const parsed = checkoutSchema.safeParse(await request.json().catch(() => null));
+  const body = await readJsonBody(request, 16 * 1024);
+  if (!body.ok) return NextResponse.json({ error: body.reason === 'too_large' ? 'Solicitação muito grande.' : 'JSON inválido.' }, { status: body.reason === 'too_large' ? 413 : 400 });
+  const parsed = checkoutSchema.safeParse(body.value);
   if (!parsed.success) return NextResponse.json({ error: 'Carrinho ou CEP inválido.' }, { status: 400 });
 
   const accessToken = process.env.MERCADOPAGO_ACCESS_TOKEN;

@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import type { Model } from 'mongoose';
 import { getCurrentAdmin } from '@/lib/admin-auth';
+import { readJsonBody } from '@/lib/request-body';
 import { connectDB } from '@/lib/mongodb';
 import AgentTaskModel from '@/models/AgentTask';
 import AgentAuditLogModel from '@/models/AgentAuditLog';
@@ -20,7 +21,9 @@ export async function POST(req: Request) {
   const admin = await getCurrentAdmin();
   if (!admin) return NextResponse.json({ error: 'Acesso negado.' }, { status: 403 });
 
-  const parsed = requestSchema.safeParse(await req.json().catch(() => null));
+  const body = await readJsonBody(req, 1024);
+  if (!body.ok) return NextResponse.json({ error: body.reason === 'too_large' ? 'Solicitação muito grande.' : 'JSON inválido.' }, { status: body.reason === 'too_large' ? 413 : 400 });
+  const parsed = requestSchema.safeParse(body.value);
   if (!parsed.success) return NextResponse.json({ error: 'Identificador da tarefa inválido.' }, { status: 400 });
 
   const credential = process.env.AI_GATEWAY_API_KEY || req.headers.get('x-vercel-oidc-token') || process.env.VERCEL_OIDC_TOKEN;
@@ -88,13 +91,26 @@ export async function POST(req: Request) {
 
     if (!response.ok) {
       const upstream = await response.json().catch(() => ({}));
-      const detail = typeof upstream?.error?.message === 'string' ? upstream.error.message.slice(0, 300) : '';
-      throw new Error(response.status === 401 ? 'Credencial do AI Gateway inválida.' : response.status === 429 ? 'Limite do AI Gateway atingido. Tente novamente.' : 'AI Gateway indisponível. ' + detail);
+      const detail = typeof upstream?.error?.message === 'string' ? upstream.error.message.slice(0, 240) : '';
+      if ([429, 502, 503, 504].includes(response.status)) {
+        const retryValue = response.headers.get('retry-after') || '';
+        const retrySeconds = Number(retryValue);
+        const retryDate = Date.parse(retryValue);
+        const retryMessage = detail.match(/retry after\s+(\d+)s?/i);
+        const seconds = Number.isFinite(retrySeconds) && retrySeconds > 0 ? retrySeconds
+          : Number.isFinite(retryDate) && retryDate > Date.now() ? Math.ceil((retryDate - Date.now()) / 1000)
+          : retryMessage ? Number(retryMessage[1]) : response.status === 429 ? 20 : 15;
+        task.status = 'queued';
+        task.result = 'Aguardando recuperação do AI Gateway. A tarefa permanece na fila para nova tentativa.';
+        await task.save();
+        return NextResponse.json({ ok: false, retryable: true, retryAfterMs: Math.max(5000, Math.min(60000, seconds * 1000 + 1500)), message: 'AI Gateway temporariamente indisponível. A tarefa foi preservada na fila.' }, { status: response.status, headers: { 'Retry-After': String(seconds) } });
+      }
+      throw new Error(response.status === 401 ? 'Credencial do AI Gateway inválida.' : 'AI Gateway indisponível. ' + detail);
     }
 
     const completion = await response.json();
     const report = completion?.choices?.[0]?.message?.content;
-    if (typeof report !== 'string' || !report.trim()) throw new Error('O agente não retornou um relatório válido.');
+    if (typeof report !== 'string' || !report.trim()) throw new Error('O agente não retornou conteúdo de relatório.');
 
     task.status = 'completed';
     task.result = (integration.sources.length ? 'FONTES CONSULTADAS: ' + integration.sources.join(', ') + '\n\n' : '') + report.trim();
@@ -112,6 +128,16 @@ export async function POST(req: Request) {
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Falha na execução do agente.';
     if (task) {
+      const errorName = error instanceof Error ? error.name : '';
+      if (errorName === 'AbortError' || errorName === 'TimeoutError' || /timeout|timed out|aborted/i.test(message)) {
+        try {
+          task.status = 'queued';
+          task.result = 'Execução preservada para retomada: a coleta de contexto ou a chamada do modelo excedeu o tempo disponível.';
+          await task.save();
+          await AgentAuditLog.create({ actorEmail: admin.email, action: 'task_started', taskId: task._id, agentId: task.agentId, details: 'Timeout transitório; tarefa devolvida à fila para nova tentativa.' });
+        } catch { /* Preserve the original timeout. */ }
+        return NextResponse.json({ ok: false, retryable: true, retryAfterMs: 8000, message: 'A execução excedeu o tempo disponível. A tarefa foi preservada na fila.' }, { status: 503, headers: { 'Retry-After': '8' } });
+      }
       try {
         task.status = 'failed';
         task.result = 'Execução não concluída: ' + message;

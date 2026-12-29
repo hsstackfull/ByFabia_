@@ -74,6 +74,18 @@ async function collectGitHub(agentId: string): Promise<{ text: string; ok: boole
     security: ['src/lib/auth.ts', 'src/lib/admin-auth.ts', 'middleware.ts', 'src/app/api/checkout/route.ts', 'src/app/api/webhooks/mercadopago/route.ts', 'src/app/api/auth/session/route.ts', 'src/app/api/auth/google/route.ts', 'src/app/api/admin/products/route.ts', 'src/app/api/admin/orders/route.ts'],
     qa: ['src/app/page.tsx', 'src/app/login/page.tsx', 'src/app/checkout/page.tsx', 'src/app/perfil/page.tsx', 'src/app/api/checkout/route.ts', 'src/app/api/auth/session/route.ts', 'src/app/api/products/route.ts'],
     database: ['src/lib/mongodb.ts', 'src/models/User.ts', 'src/models/Order.ts', 'src/models/Product.ts', 'src/models/AgentTask.ts', 'src/models/AgentAuditLog.ts', 'src/app/api/checkout/route.ts', 'src/app/api/admin/orders/route.ts'],
+    commerce: ['src/models/Product.ts', 'src/models/Order.ts', 'src/app/api/products/route.ts', 'src/app/api/checkout/route.ts', 'src/app/api/admin/products/route.ts', 'src/app/api/admin/orders/route.ts'],
+    payments: ['src/app/api/checkout/route.ts', 'src/app/api/webhooks/mercadopago/route.ts', 'src/models/Order.ts'],
+    shipping: ['src/app/api/shipping/route.ts', 'src/app/api/checkout/route.ts', 'src/models/Order.ts'],
+    identity: ['src/lib/auth.ts', 'src/lib/admin-auth.ts', 'src/app/api/auth/session/route.ts', 'src/app/api/auth/google/route.ts', 'src/app/api/auth/2fa/route.ts'],
+    frontend: ['src/app/layout.tsx', 'src/app/page.tsx', 'src/app/checkout/page.tsx', 'src/app/perfil/page.tsx', 'src/app/globals.css'],
+    backend: ['src/app/api/checkout/route.ts', 'src/app/api/shipping/route.ts', 'src/app/api/admin/agents/route.ts', 'src/app/api/admin/agents/team/route.ts', 'src/lib/request-body.ts'],
+    performance: ['next.config.js', 'next.config.mjs', 'src/app/layout.tsx', 'src/app/page.tsx', 'src/app/globals.css', 'package.json'],
+    seo: ['src/app/layout.tsx', 'src/app/page.tsx', 'src/app/robots.ts', 'src/app/sitemap.ts', 'next.config.js', 'next.config.mjs'],
+    accessibility: ['src/app/layout.tsx', 'src/app/page.tsx', 'src/app/login/page.tsx', 'src/app/checkout/page.tsx', 'src/app/admin/agentes/page.tsx', 'src/app/globals.css'],
+    observability: ['src/app/api/cron/agents/route.ts', 'src/app/api/admin/agents/status/route.ts', 'src/lib/mongodb.ts', 'vercel.json'],
+    compliance: ['src/lib/auth.ts', 'src/lib/admin-auth.ts', 'src/models/User.ts', 'src/models/Order.ts', 'src/app/api/user/profile/route.ts', 'src/app/api/checkout/route.ts'],
+    content: ['src/app/page.tsx', 'src/app/layout.tsx', 'src/app/checkout/page.tsx', 'src/app/politica-privacidade/page.tsx', 'src/app/termos/page.tsx'],
     coordinator: ['package.json', 'vercel.json', 'src/lib/agents/registry.ts', 'src/app/api/admin/agents/status/route.ts'],
   };
   const codePaths = pathsByAgent[agentId] || pathsByAgent.coordinator;
@@ -95,7 +107,7 @@ async function collectGitHub(agentId: string): Promise<{ text: string; ok: boole
     }
   }));
 
-  const ok = results.some((result) => !result.includes('não foi possível consultar'));
+  const ok = results.every((result) => !result.includes('não foi possível consultar'));
   return { text: ['Fonte consultada: GitHub REST API; repositório fixo ' + GITHUB_REPO + '.', ...results, 'Amostra limitada de arquivos-fonte (somente leitura):', ...codeSnapshots.filter(Boolean)].join('\n\n'), ok };
 }
 
@@ -120,7 +132,7 @@ async function collectVercel(): Promise<{ text: string; ok: boolean }> {
       return label + ': não foi possível consultar — ' + (error instanceof Error ? error.message : 'erro desconhecido') + '.';
     }
   }));
-  const ok = results.some((result) => !result.includes('não foi possível consultar'));
+  const ok = results.every((result) => !result.includes('não foi possível consultar'));
   return { text: ['Fonte consultada: Vercel REST API; projeto fixo ' + VERCEL_PROJECT_ID + '.', ...results].join('\n'), ok };
 }
 
@@ -137,7 +149,7 @@ export async function collectAgentContext(agentId: string): Promise<{ context: s
   const github = githubResult.text;
   const vercel = vercelResult.text;
   const roleNotes: Record<string, string> = {
-    coordinator: 'Consolide os achados da equipe e priorize riscos e decisões.',
+    coordinator: 'Auditor-chefe: revise os 19 relatórios, cobre evidências, identifique contradições e lacunas, reprove conclusões sem suporte e indique nominalmente quem deve corrigir o quê.',
     github: 'Especialidade: repositório, branches, commits, pull requests e histórico.',
     vercel: 'Especialidade: builds, ambientes e deployments.',
     design: 'Especialidade: consistência visual, responsividade e acessibilidade. O contexto atual pode não conter screenshots; não afirme inspeção visual sem evidência.',
@@ -145,6 +157,18 @@ export async function collectAgentContext(agentId: string): Promise<{ context: s
     security: 'Especialidade: autenticação, autorização, exposição de dados, pagamentos e superfície de ataque. Diferencie vulnerabilidade confirmada de hipótese.',
     qa: 'Especialidade: fluxos, regressões e critérios de teste. Não afirme que executou testes automatizados se não houver logs de execução.',
     database: 'Especialidade: MongoDB, modelos, integridade, consultas e disponibilidade. Não afirme acesso a dados de clientes.',
+    commerce: 'Especialidade: catálogo, variantes, carrinho, estoque, totais e ciclo de pedidos.',
+    payments: 'Especialidade: Mercado Pago, Pix, cartões, webhooks, assinatura, idempotência e reconciliação.',
+    shipping: 'Especialidade: CEP, endereço, frete, prazos, rastreio e logística.',
+    identity: 'Especialidade: cadastro, login, OAuth, OTP, sessões, cookies e recuperação de conta.',
+    frontend: 'Especialidade: React, Next.js, componentes, formulários, estado e navegação.',
+    backend: 'Especialidade: APIs, contratos HTTP, validação, rate limit, idempotência e falhas.',
+    performance: 'Especialidade: performance, bundle, imagens, cache, latência e Core Web Vitals; não invente medições.',
+    seo: 'Especialidade: SEO técnico, metadata, canonical, sitemap, robots e dados estruturados.',
+    accessibility: 'Especialidade: WCAG, semântica, teclado, foco, contraste e formulários acessíveis.',
+    observability: 'Especialidade: logs, métricas, alertas, correlação, retenção e resposta a incidentes.',
+    compliance: 'Especialidade: LGPD, minimização, finalidade, retenção, direitos do titular e privacidade.',
+    content: 'Especialidade: descrições, políticas, prazos, mensagens transacionais e transparência comercial.',
   };
   const sources: string[] = [];
   if (githubResult.ok) sources.push('GitHub REST API (somente leitura; consulta concluída)');

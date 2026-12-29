@@ -1,18 +1,26 @@
 import { NextResponse } from 'next/server';
+import { z } from 'zod';
 import type { Model } from 'mongoose';
 import { connectDB } from '@/lib/mongodb';
+import { readJsonBody } from '@/lib/request-body';
 import StoreSettingsModel from '@/models/StoreSettings';
 
 const StoreSettings = StoreSettingsModel as unknown as Model<any>;
 
+const shippingSchema = z.object({
+  cep: z.string().regex(/^\d{5}-?\d{3}$/),
+  subtotal: z.number().finite().min(0).max(10000000),
+  hasFreeShippingItem: z.boolean().optional().default(false),
+}).strict();
+
 export async function POST(req: Request) {
   try {
-    const { cep, subtotal, hasFreeShippingItem } = await req.json();
-    const cleanCep = String(cep || '').replace(/\D/g, '');
-
-    if (cleanCep.length !== 8) {
-      return NextResponse.json({ error: 'CEP inválido. Informe 8 dígitos.' }, { status: 400 });
-    }
+    const body = await readJsonBody(req, 2 * 1024);
+    if (!body.ok) return NextResponse.json({ error: body.reason === 'too_large' ? 'Solicitação muito grande.' : 'JSON inválido.' }, { status: body.reason === 'too_large' ? 413 : 400 });
+    const parsed = shippingSchema.safeParse(body.value);
+    if (!parsed.success) return NextResponse.json({ error: 'CEP ou valor do carrinho inválido.' }, { status: 400 });
+    const { cep, subtotal, hasFreeShippingItem } = parsed.data;
+    const cleanCep = cep.replace(/\D/g, '');
 
     let threshold = 2500;
     try {

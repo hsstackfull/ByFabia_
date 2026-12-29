@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { getSession } from '@/lib/auth';
+import { readJsonBody } from '@/lib/request-body';
 import { connectDB } from '@/lib/mongodb';
 import User from '@/models/User';
 
@@ -77,7 +78,9 @@ export async function PUT(req: NextRequest) {
     const session = await getSession();
     if (!session) return NextResponse.json({ error: 'Sessão inválida. Faça login novamente.' }, { status: 401 });
 
-    const parsed = profileSchema.safeParse(await req.json());
+    const body = await readJsonBody(req, 16 * 1024);
+    if (!body.ok) return NextResponse.json({ error: body.reason === 'too_large' ? 'Solicitação muito grande.' : 'JSON inválido.' }, { status: body.reason === 'too_large' ? 413 : 400 });
+    const parsed = profileSchema.safeParse(body.value);
     if (!parsed.success) return NextResponse.json({ error: 'Dados de perfil inválidos.' }, { status: 400 });
 
     const data = parsed.data;

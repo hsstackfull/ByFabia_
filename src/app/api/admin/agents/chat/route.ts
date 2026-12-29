@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import type { Model } from 'mongoose';
 import { z } from 'zod';
 import { getCurrentAdmin } from '@/lib/admin-auth';
+import { readJsonBody } from '@/lib/request-body';
 import { connectDB } from '@/lib/mongodb';
 import AgentTaskModel from '@/models/AgentTask';
 import AgentAuditLogModel from '@/models/AgentAuditLog';
@@ -61,7 +62,9 @@ export async function POST(req: Request) {
   const admin = await getCurrentAdmin();
   if (!admin) return NextResponse.json({ error: 'Acesso negado.' }, { status: 403 });
 
-  const parsed = requestSchema.safeParse(await req.json().catch(() => null));
+  const body = await readJsonBody(req, 5 * 1024);
+  if (!body.ok) return NextResponse.json({ error: body.reason === 'too_large' ? 'Solicitação muito grande.' : 'JSON inválido.' }, { status: body.reason === 'too_large' ? 413 : 400 });
+  const parsed = requestSchema.safeParse(body.value);
   if (!parsed.success) return NextResponse.json({ error: 'Mensagem inválida. Use entre 2 e 3.000 caracteres.' }, { status: 400 });
 
   const gatewayKey = process.env.AI_GATEWAY_API_KEY;

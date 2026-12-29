@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import type { Model } from 'mongoose';
 import { getCurrentAdmin } from '@/lib/admin-auth';
+import { readJsonBody } from '@/lib/request-body';
 import { connectDB } from '@/lib/mongodb';
 import AgentTaskModel from '@/models/AgentTask';
 import AgentAuditLogModel from '@/models/AgentAuditLog';
@@ -19,12 +20,14 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
 
-class GatewayRateLimitError extends Error {
+class GatewayTemporaryError extends Error {
   retryAfterMs: number;
-  constructor(retryAfterMs: number) {
-    super('Limite temporário do AI Gateway atingido.');
-    this.name = 'GatewayRateLimitError';
+  statusCode: number;
+  constructor(retryAfterMs: number, statusCode: number) {
+    super('AI Gateway temporariamente indisponível ou limitado.');
+    this.name = 'GatewayTemporaryError';
     this.retryAfterMs = retryAfterMs;
+    this.statusCode = statusCode;
   }
 }
 
@@ -39,17 +42,23 @@ async function askModel(model: string, credential: string, system: string, user:
   if (!response.ok) {
     const body = await response.json().catch(() => ({}));
     const detail = typeof body?.error?.message === 'string' ? body.error.message.slice(0, 240) : '';
-    if (response.status === 429) {
-      const retryHeader = Number(response.headers.get('retry-after') || 0);
-      const retryMessage = detail.match(/retry after\\s+(\\d+)s?/i);
-      const seconds = retryHeader > 0 ? retryHeader : retryMessage ? Number(retryMessage[1]) : 20;
-      throw new GatewayRateLimitError(Math.max(5000, Math.min(60000, seconds * 1000 + 1500)));
+    if ([429, 502, 503, 504].includes(response.status)) {
+      const retryValue = response.headers.get('retry-after') || '';
+      const retrySeconds = Number(retryValue);
+      const retryDate = Date.parse(retryValue);
+      const retryMessage = detail.match(/retry after\s+(\d+)s?/i);
+      const seconds = Number.isFinite(retrySeconds) && retrySeconds > 0
+        ? retrySeconds
+        : Number.isFinite(retryDate) && retryDate > Date.now()
+          ? Math.ceil((retryDate - Date.now()) / 1000)
+          : retryMessage ? Number(retryMessage[1]) : response.status === 429 ? 20 : 15;
+      throw new GatewayTemporaryError(Math.max(5000, Math.min(60000, seconds * 1000 + 1500)), response.status);
     }
     throw new Error('AI Gateway HTTP ' + response.status + (detail ? ': ' + detail : ''));
   }
   const data = await response.json();
   const answer = data?.choices?.[0]?.message?.content;
-  if (typeof answer !== 'string' || answer.trim().length < 80) throw new Error('O modelo não retornou um relatório suficientemente completo.');
+  if (typeof answer !== 'string' || !answer.trim()) throw new Error('O modelo não retornou conteúdo de relatório.');
   return answer.trim().slice(0, MAX_REPORT_CHARS);
 }
 
@@ -87,8 +96,13 @@ async function writeResult(task: any, adminEmail: string, status: 'completed' | 
 export async function POST(req: Request) {
   const admin = await getCurrentAdmin();
   if (!admin) return NextResponse.json({ error: 'Acesso negado.' }, { status: 403 });
-  const body = await req.json().catch(() => null);
-  const action = body?.action === 'step' ? 'step' : 'start';
+  const parsedBody = await readJsonBody(req, 8 * 1024);
+  if (!parsedBody.ok) return NextResponse.json({ error: parsedBody.reason === 'too_large' ? 'Solicitação muito grande.' : 'JSON inválido.' }, { status: parsedBody.reason === 'too_large' ? 413 : 400 });
+  const body = parsedBody.value as Record<string, unknown>;
+  if (!body || typeof body !== 'object' || Array.isArray(body) || typeof body.action !== 'string' || !['start', 'step'].includes(body.action)) {
+    return NextResponse.json({ error: 'Ação inválida. Informe start ou step.' }, { status: 400 });
+  }
+  const action = body.action;
   const credential = process.env.AI_GATEWAY_API_KEY;
   if (!credential) return NextResponse.json({ error: 'AI_GATEWAY_API_KEY não configurada.' }, { status: 503 });
 
@@ -116,7 +130,7 @@ export async function POST(req: Request) {
         runGroupId: groupId,
         result: '',
       })));
-      return NextResponse.json({ ok: true, groupId, started: true, specialistsTotal: SPECIALISTS.length });
+      return NextResponse.json({ ok: true, groupId, started: true, teamTotal: AGENTS.length, specialistsTotal: SPECIALISTS.length, supervisor: 'coordinator' });
     }
 
     const groupId = typeof body?.groupId === 'string' ? body.groupId.slice(0, 64) : '';
@@ -126,6 +140,7 @@ export async function POST(req: Request) {
 
     const specialistIds = SPECIALISTS.map((agent) => agent.id);
     const specialists = groupTasks.filter((task: any) => specialistIds.includes(task.agentId));
+    void specialists;
     const nextSpecialist = await AgentTask.findOneAndUpdate(
       { runGroupId: groupId, createdBy: email, agentId: { $in: specialistIds }, status: 'queued' },
       { $set: { status: 'in_progress' } },
@@ -162,12 +177,20 @@ export async function POST(req: Request) {
           report,
         ].join('\n'));
       } catch (error) {
-        if (error instanceof GatewayRateLimitError) {
+        if (error instanceof GatewayTemporaryError) {
           nextSpecialist.status = 'queued';
           await nextSpecialist.save();
-          return NextResponse.json({ ok: false, groupId, rateLimited: true, retryAfterMs: error.retryAfterMs, message: 'O limite do AI Gateway foi atingido. A etapa foi preservada e será retomada automaticamente.' }, { status: 429, headers: { 'Retry-After': String(Math.ceil(error.retryAfterMs / 1000)) } });
+          return NextResponse.json({ ok: false, groupId, retryable: true, retryAfterMs: error.retryAfterMs, message: 'O AI Gateway está temporariamente indisponível ou limitado. A etapa foi preservada e será retomada automaticamente.' }, { status: error.statusCode, headers: { 'Retry-After': String(Math.ceil(error.retryAfterMs / 1000)) } });
         }
         const message = error instanceof Error ? error.message : 'falha desconhecida';
+        const errorName = error instanceof Error ? error.name : '';
+        if (errorName === 'AbortError' || errorName === 'TimeoutError' || /timeout|timed out|aborted/i.test(message)) {
+          nextSpecialist.status = 'queued';
+          nextSpecialist.result = 'Etapa preservada para retomada: a coleta de contexto ou a chamada do modelo excedeu o tempo disponível.';
+          await nextSpecialist.save();
+          await AgentAuditLog.create({ actorEmail: email, action: 'task_failed', taskId: nextSpecialist._id, agentId: nextSpecialist.agentId, details: 'Timeout transitório; tarefa devolvida à fila para nova tentativa.' });
+          return NextResponse.json({ ok: false, groupId, retryable: true, retryAfterMs: 8000, message: 'A etapa excedeu o tempo disponível. O trabalho foi preservado e pode ser retomado.' }, { status: 503, headers: { 'Retry-After': '8' } });
+        }
         await writeResult(nextSpecialist, email, 'failed', 'Execução não concluída: ' + message);
       }
       const remaining = await AgentTask.countDocuments({ runGroupId: groupId, agentId: { $in: specialistIds }, status: { $in: ['queued', 'in_progress'] } }).exec();
@@ -196,7 +219,7 @@ export async function POST(req: Request) {
         credential,
         [
           'Você é Atlas, coordenador executivo da ByFabia.',
-          'Consolide os sete relatórios sem ocultar falhas, divergências ou ausência de evidências.',
+          'Consolide os relatórios dos 19 especialistas sem ocultar falhas, divergências ou ausência de evidências. Você é auditor-chefe: cobre correção de cada agente, marque como REPROVADO qualquer relatório sem evidências, fora da especialidade ou com afirmações não comprovadas. Liste o agente responsável, o erro, a evidência que faltou e a correção exigida. Não declare a equipe aprovada enquanto houver agentes falhos ou achados críticos sem tratamento.',
           'Não transforme hipótese em vulnerabilidade confirmada nem recomendação em ação executada.',
           'Informe contagem de agentes concluídos/falhos, cobertura real, achados confirmados, indícios, riscos prioritários e próximos passos.',
           'Não declare auditoria completa se algum especialista falhou ou se houver lacunas.',
@@ -206,12 +229,20 @@ export async function POST(req: Request) {
       );
       await writeResult(atlasTask, email, 'completed', 'AGENTES CONCLUÍDOS: ' + completed + '/' + SPECIALISTS.length + '\n\n' + report);
     } catch (error) {
-      if (error instanceof GatewayRateLimitError) {
+      if (error instanceof GatewayTemporaryError) {
         atlasTask.status = 'queued';
         await atlasTask.save();
-        return NextResponse.json({ ok: false, groupId, rateLimited: true, retryAfterMs: error.retryAfterMs, message: 'O limite do AI Gateway foi atingido. A consolidação do Atlas foi preservada para retomada automática.' }, { status: 429, headers: { 'Retry-After': String(Math.ceil(error.retryAfterMs / 1000)) } });
+        return NextResponse.json({ ok: false, groupId, retryable: true, retryAfterMs: error.retryAfterMs, message: 'O AI Gateway está temporariamente indisponível ou limitado. A consolidação do Atlas foi preservada para retomada automática.' }, { status: error.statusCode, headers: { 'Retry-After': String(Math.ceil(error.retryAfterMs / 1000)) } });
       }
-      await writeResult(atlasTask, email, 'failed', 'Atlas não conseguiu consolidar os relatórios: ' + (error instanceof Error ? error.message : 'falha desconhecida'));
+      const message = error instanceof Error ? error.message : 'falha desconhecida';
+      const errorName = error instanceof Error ? error.name : '';
+      if (errorName === 'AbortError' || errorName === 'TimeoutError' || /timeout|timed out|aborted/i.test(message)) {
+        atlasTask.status = 'queued';
+        atlasTask.result = 'Consolidação preservada para retomada: a chamada do Atlas excedeu o tempo disponível.';
+        await atlasTask.save();
+        return NextResponse.json({ ok: false, groupId, retryable: true, retryAfterMs: 8000, message: 'A consolidação do Atlas excedeu o tempo disponível. Os relatórios individuais foram preservados.' }, { status: 503, headers: { 'Retry-After': '8' } });
+      }
+      await writeResult(atlasTask, email, 'failed', 'Atlas não conseguiu consolidar os relatórios: ' + message);
     }
     return NextResponse.json({ ok: atlasTask.status === 'completed', groupId, done: true, atlasTaskId: String(atlasTask._id), specialistsCompleted: await AgentTask.countDocuments({ runGroupId: groupId, agentId: { $in: specialistIds }, status: 'completed' }).exec(), specialistsFailed: await AgentTask.countDocuments({ runGroupId: groupId, agentId: { $in: specialistIds }, status: 'failed' }).exec() });
   } catch (error) {

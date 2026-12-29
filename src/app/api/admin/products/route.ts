@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import type { Model } from 'mongoose';
 import { getCurrentAdmin } from '@/lib/admin-auth';
+import { readJsonBody } from '@/lib/request-body';
 import { connectDB } from '@/lib/mongodb';
 import ProductModel from '@/models/Product';
 import StoreSettingsModel from '@/models/StoreSettings';
@@ -27,6 +28,10 @@ const productInputSchema = z.object({
 const productEditSchema = productInputSchema.extend({
   id: z.string().regex(/^[a-f0-9]{24}$/i),
 });
+const productShippingSchema = z.object({
+  id: z.string().regex(/^[a-f0-9]{24}$/i),
+  freeShipping: z.boolean(),
+}).strict();
 
 
 function formatProduct(doc: any) {
@@ -54,7 +59,9 @@ export async function POST(req: Request) {
   }
 
   try {
-    const parsed = productInputSchema.safeParse(await req.json());
+    const requestBody = await readJsonBody(req, 12 * 1024);
+    if (!requestBody.ok) return NextResponse.json({ error: requestBody.reason === 'too_large' ? 'Solicitação muito grande.' : 'JSON inválido.' }, { status: requestBody.reason === 'too_large' ? 413 : 400 });
+    const parsed = productInputSchema.safeParse(requestBody.value);
     if (!parsed.success) return NextResponse.json({ error: 'Dados inválidos para o produto.' }, { status: 400 });
     const body = parsed.data;
     const name = body.name.toUpperCase();
@@ -106,7 +113,9 @@ export async function PUT(req: Request) {
   }
 
   try {
-    const parsed = productEditSchema.safeParse(await req.json());
+    const requestBody = await readJsonBody(req, 12 * 1024);
+    if (!requestBody.ok) return NextResponse.json({ error: requestBody.reason === 'too_large' ? 'Solicitação muito grande.' : 'JSON inválido.' }, { status: requestBody.reason === 'too_large' ? 413 : 400 });
+    const parsed = productEditSchema.safeParse(requestBody.value);
     if (!parsed.success) return NextResponse.json({ error: 'Dados inválidos para edição.' }, { status: 400 });
     const body = parsed.data;
     const id = body.id;
@@ -152,10 +161,14 @@ export async function PATCH(req: Request) {
   }
 
   try {
-    const { id, freeShipping } = await req.json();
-    if (!id) return NextResponse.json({ error: 'ID obrigatório.' }, { status: 400 });
+    const body = await readJsonBody(req, 2 * 1024);
+    if (!body.ok) return NextResponse.json({ error: body.reason === 'too_large' ? 'Solicitação muito grande.' : 'JSON inválido.' }, { status: body.reason === 'too_large' ? 413 : 400 });
+    const parsed = productShippingSchema.safeParse(body.value);
+    if (!parsed.success) return NextResponse.json({ error: 'ID ou opção de frete inválida.' }, { status: 400 });
+    const { id, freeShipping } = parsed.data;
 
-    await connectDB();
+    const db = await connectDB();
+    if (!db) return NextResponse.json({ error: 'Banco de dados indisponível.' }, { status: 503 });
     const updated: any = await Product.findByIdAndUpdate(
       id,
       { $set: { freeShippingEligible: Boolean(freeShipping) } },
@@ -177,10 +190,12 @@ export async function DELETE(req: Request) {
   try {
     const { searchParams } = new URL(req.url);
     const id = searchParams.get('id');
-    if (!id) return NextResponse.json({ error: 'ID obrigatório.' }, { status: 400 });
+    if (!id || !/^[a-f0-9]{24}$/i.test(id)) return NextResponse.json({ error: 'ID inválido.' }, { status: 400 });
 
-    await connectDB();
-    await Product.findByIdAndUpdate(id, { $set: { active: false } });
+    const db = await connectDB();
+    if (!db) return NextResponse.json({ error: 'Banco de dados indisponível.' }, { status: 503 });
+    const updated = await Product.findByIdAndUpdate(id, { $set: { active: false } }, { new: true });
+    if (!updated) return NextResponse.json({ error: 'Peça não encontrada.' }, { status: 404 });
     return NextResponse.json({ ok: true });
   } catch (err: any) {
     return NextResponse.json({ error: err.message || 'Erro ao remover peça' }, { status: 500 });
