@@ -4,6 +4,7 @@ import nodemailer from 'nodemailer';
 import type { Model } from 'mongoose';
 import { z } from 'zod';
 import { createSession } from '@/lib/auth';
+import { readJsonBody } from '@/lib/request-body';
 import { connectDB } from '@/lib/mongodb';
 import UserModel from '@/models/User';
 
@@ -97,7 +98,9 @@ async function consumeOtp(email: string, code?: string) {
 
 export async function POST(req: Request) {
   try {
-    const parsed = requestSchema.safeParse(await req.json());
+    const body = await readJsonBody(req, 4 * 1024);
+    if (!body.ok) return NextResponse.json({ error: body.reason === 'too_large' ? 'Solicitação muito grande.' : 'JSON inválido.' }, { status: body.reason === 'too_large' ? 413 : 400 });
+    const parsed = requestSchema.safeParse(body.value);
     if (!parsed.success) return NextResponse.json({ error: 'Dados inválidos.' }, { status: 400 });
 
     const { action, code, lgpdAccepted } = parsed.data;
