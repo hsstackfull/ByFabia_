@@ -183,6 +183,14 @@ export async function POST(req: Request) {
           return NextResponse.json({ ok: false, groupId, retryable: true, retryAfterMs: error.retryAfterMs, message: 'O AI Gateway está temporariamente indisponível ou limitado. A etapa foi preservada e será retomada automaticamente.' }, { status: error.statusCode, headers: { 'Retry-After': String(Math.ceil(error.retryAfterMs / 1000)) } });
         }
         const message = error instanceof Error ? error.message : 'falha desconhecida';
+        const errorName = error instanceof Error ? error.name : '';
+        if (errorName === 'AbortError' || errorName === 'TimeoutError' || /timeout|timed out|aborted/i.test(message)) {
+          nextSpecialist.status = 'queued';
+          nextSpecialist.result = 'Etapa preservada para retomada: a coleta de contexto ou a chamada do modelo excedeu o tempo disponível.';
+          await nextSpecialist.save();
+          await AgentAuditLog.create({ actorEmail: email, action: 'task_failed', taskId: nextSpecialist._id, agentId: nextSpecialist.agentId, details: 'Timeout transitório; tarefa devolvida à fila para nova tentativa.' });
+          return NextResponse.json({ ok: false, groupId, retryable: true, retryAfterMs: 8000, message: 'A etapa excedeu o tempo disponível. O trabalho foi preservado e pode ser retomado.' }, { status: 503, headers: { 'Retry-After': '8' } });
+        }
         await writeResult(nextSpecialist, email, 'failed', 'Execução não concluída: ' + message);
       }
       const remaining = await AgentTask.countDocuments({ runGroupId: groupId, agentId: { $in: specialistIds }, status: { $in: ['queued', 'in_progress'] } }).exec();
@@ -226,7 +234,15 @@ export async function POST(req: Request) {
         await atlasTask.save();
         return NextResponse.json({ ok: false, groupId, retryable: true, retryAfterMs: error.retryAfterMs, message: 'O AI Gateway está temporariamente indisponível ou limitado. A consolidação do Atlas foi preservada para retomada automática.' }, { status: error.statusCode, headers: { 'Retry-After': String(Math.ceil(error.retryAfterMs / 1000)) } });
       }
-      await writeResult(atlasTask, email, 'failed', 'Atlas não conseguiu consolidar os relatórios: ' + (error instanceof Error ? error.message : 'falha desconhecida'));
+      const message = error instanceof Error ? error.message : 'falha desconhecida';
+      const errorName = error instanceof Error ? error.name : '';
+      if (errorName === 'AbortError' || errorName === 'TimeoutError' || /timeout|timed out|aborted/i.test(message)) {
+        atlasTask.status = 'queued';
+        atlasTask.result = 'Consolidação preservada para retomada: a chamada do Atlas excedeu o tempo disponível.';
+        await atlasTask.save();
+        return NextResponse.json({ ok: false, groupId, retryable: true, retryAfterMs: 8000, message: 'A consolidação do Atlas excedeu o tempo disponível. Os relatórios individuais foram preservados.' }, { status: 503, headers: { 'Retry-After': '8' } });
+      }
+      await writeResult(atlasTask, email, 'failed', 'Atlas não conseguiu consolidar os relatórios: ' + message);
     }
     return NextResponse.json({ ok: atlasTask.status === 'completed', groupId, done: true, atlasTaskId: String(atlasTask._id), specialistsCompleted: await AgentTask.countDocuments({ runGroupId: groupId, agentId: { $in: specialistIds }, status: 'completed' }).exec(), specialistsFailed: await AgentTask.countDocuments({ runGroupId: groupId, agentId: { $in: specialistIds }, status: 'failed' }).exec() });
   } catch (error) {
