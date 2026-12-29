@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import type { Model } from 'mongoose';
 import { getCurrentAdmin } from '@/lib/admin-auth';
+import { readJsonBody } from '@/lib/request-body';
 import { connectDB } from '@/lib/mongodb';
 import ProductModel from '@/models/Product';
 import StoreSettingsModel from '@/models/StoreSettings';
@@ -58,7 +59,9 @@ export async function POST(req: Request) {
   }
 
   try {
-    const parsed = productInputSchema.safeParse(await req.json());
+    const body = await readJsonBody(req, 12 * 1024);
+    if (!body.ok) return NextResponse.json({ error: body.reason === 'too_large' ? 'Solicitação muito grande.' : 'JSON inválido.' }, { status: body.reason === 'too_large' ? 413 : 400 });
+    const parsed = productInputSchema.safeParse(body.value);
     if (!parsed.success) return NextResponse.json({ error: 'Dados inválidos para o produto.' }, { status: 400 });
     const body = parsed.data;
     const name = body.name.toUpperCase();
