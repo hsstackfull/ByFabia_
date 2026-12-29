@@ -130,7 +130,7 @@ export async function POST(req: Request) {
         runGroupId: groupId,
         result: '',
       })));
-      return NextResponse.json({ ok: true, groupId, started: true, specialistsTotal: SPECIALISTS.length });
+      return NextResponse.json({ ok: true, groupId, started: true, teamTotal: AGENTS.length, specialistsTotal: SPECIALISTS.length, supervisor: 'coordinator' });
     }
 
     const groupId = typeof body?.groupId === 'string' ? body.groupId.slice(0, 64) : '';
@@ -140,6 +140,7 @@ export async function POST(req: Request) {
 
     const specialistIds = SPECIALISTS.map((agent) => agent.id);
     const specialists = groupTasks.filter((task: any) => specialistIds.includes(task.agentId));
+    void specialists;
     const nextSpecialist = await AgentTask.findOneAndUpdate(
       { runGroupId: groupId, createdBy: email, agentId: { $in: specialistIds }, status: 'queued' },
       { $set: { status: 'in_progress' } },
@@ -210,7 +211,7 @@ export async function POST(req: Request) {
         credential,
         [
           'Você é Atlas, coordenador executivo da ByFabia.',
-          'Consolide os sete relatórios sem ocultar falhas, divergências ou ausência de evidências.',
+          'Consolide os relatórios dos 19 especialistas sem ocultar falhas, divergências ou ausência de evidências. Você é auditor-chefe: cobre correção de cada agente, marque como REPROVADO qualquer relatório sem evidências, fora da especialidade ou com afirmações não comprovadas. Liste o agente responsável, o erro, a evidência que faltou e a correção exigida. Não declare a equipe aprovada enquanto houver agentes falhos ou achados críticos sem tratamento.',
           'Não transforme hipótese em vulnerabilidade confirmada nem recomendação em ação executada.',
           'Informe contagem de agentes concluídos/falhos, cobertura real, achados confirmados, indícios, riscos prioritários e próximos passos.',
           'Não declare auditoria completa se algum especialista falhou ou se houver lacunas.',
