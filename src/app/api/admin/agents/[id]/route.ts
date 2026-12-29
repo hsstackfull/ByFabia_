@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import type { Model } from 'mongoose';
 import { getCurrentAdmin } from '@/lib/admin-auth';
+import { readJsonBody } from '@/lib/request-body';
 import { connectDB } from '@/lib/mongodb';
 import AgentTaskModel from '@/models/AgentTask';
 import AgentAuditLogModel from '@/models/AgentAuditLog';
@@ -20,7 +21,9 @@ export async function PATCH(req: Request, context: { params: Promise<{ id: strin
   const { id } = await context.params;
   if (!/^[a-f0-9]{24}$/i.test(id)) return NextResponse.json({ error: 'Identificador inválido.' }, { status: 400 });
 
-  const parsed = actionSchema.safeParse(await req.json().catch(() => null));
+  const body = await readJsonBody(req, 4 * 1024);
+  if (!body.ok) return NextResponse.json({ error: body.reason === 'too_large' ? 'Solicitação muito grande.' : 'JSON inválido.' }, { status: body.reason === 'too_large' ? 413 : 400 });
+  const parsed = actionSchema.safeParse(body.value);
   if (!parsed.success) return NextResponse.json({ error: 'Ação inválida.' }, { status: 400 });
 
   try {
