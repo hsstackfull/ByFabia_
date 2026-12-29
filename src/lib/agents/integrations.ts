@@ -74,6 +74,18 @@ async function collectGitHub(agentId: string): Promise<{ text: string; ok: boole
     security: ['src/lib/auth.ts', 'src/lib/admin-auth.ts', 'middleware.ts', 'src/app/api/checkout/route.ts', 'src/app/api/webhooks/mercadopago/route.ts', 'src/app/api/auth/session/route.ts', 'src/app/api/auth/google/route.ts', 'src/app/api/admin/products/route.ts', 'src/app/api/admin/orders/route.ts'],
     qa: ['src/app/page.tsx', 'src/app/login/page.tsx', 'src/app/checkout/page.tsx', 'src/app/perfil/page.tsx', 'src/app/api/checkout/route.ts', 'src/app/api/auth/session/route.ts', 'src/app/api/products/route.ts'],
     database: ['src/lib/mongodb.ts', 'src/models/User.ts', 'src/models/Order.ts', 'src/models/Product.ts', 'src/models/AgentTask.ts', 'src/models/AgentAuditLog.ts', 'src/app/api/checkout/route.ts', 'src/app/api/admin/orders/route.ts'],
+    commerce: ['src/models/Product.ts', 'src/models/Order.ts', 'src/app/api/products/route.ts', 'src/app/api/checkout/route.ts', 'src/app/api/admin/products/route.ts', 'src/app/api/admin/orders/route.ts'],
+    payments: ['src/app/api/checkout/route.ts', 'src/app/api/webhooks/mercadopago/route.ts', 'src/models/Order.ts'],
+    shipping: ['src/app/api/shipping/route.ts', 'src/app/api/checkout/route.ts', 'src/models/Order.ts'],
+    identity: ['src/lib/auth.ts', 'src/lib/admin-auth.ts', 'src/app/api/auth/session/route.ts', 'src/app/api/auth/google/route.ts', 'src/app/api/auth/2fa/route.ts'],
+    frontend: ['src/app/layout.tsx', 'src/app/page.tsx', 'src/app/checkout/page.tsx', 'src/app/perfil/page.tsx', 'src/app/globals.css'],
+    backend: ['src/app/api/checkout/route.ts', 'src/app/api/shipping/route.ts', 'src/app/api/admin/agents/route.ts', 'src/app/api/admin/agents/team/route.ts', 'src/lib/request-body.ts'],
+    performance: ['next.config.js', 'next.config.mjs', 'src/app/layout.tsx', 'src/app/page.tsx', 'src/app/globals.css', 'package.json'],
+    seo: ['src/app/layout.tsx', 'src/app/page.tsx', 'src/app/robots.ts', 'src/app/sitemap.ts', 'next.config.js', 'next.config.mjs'],
+    accessibility: ['src/app/layout.tsx', 'src/app/page.tsx', 'src/app/login/page.tsx', 'src/app/checkout/page.tsx', 'src/app/admin/agentes/page.tsx', 'src/app/globals.css'],
+    observability: ['src/app/api/cron/agents/route.ts', 'src/app/api/admin/agents/status/route.ts', 'src/lib/mongodb.ts', 'vercel.json'],
+    compliance: ['src/lib/auth.ts', 'src/lib/admin-auth.ts', 'src/models/User.ts', 'src/models/Order.ts', 'src/app/api/user/profile/route.ts', 'src/app/api/checkout/route.ts'],
+    content: ['src/app/page.tsx', 'src/app/layout.tsx', 'src/app/checkout/page.tsx', 'src/app/politica-privacidade/page.tsx', 'src/app/termos/page.tsx'],
     coordinator: ['package.json', 'vercel.json', 'src/lib/agents/registry.ts', 'src/app/api/admin/agents/status/route.ts'],
   };
   const codePaths = pathsByAgent[agentId] || pathsByAgent.coordinator;
