@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import type { Model } from 'mongoose';
 import { getCurrentAdmin } from '@/lib/admin-auth';
+import { readJsonBody } from '@/lib/request-body';
 import { connectDB } from '@/lib/mongodb';
 import StoreSettingsModel from '@/models/StoreSettings';
 
@@ -21,7 +22,9 @@ export async function PUT(req: Request) {
   }
 
   try {
-    const parsed = settingsSchema.safeParse(await req.json().catch(() => null));
+    const bodyResult = await readJsonBody(req, 8 * 1024);
+    if (!bodyResult.ok) return NextResponse.json({ error: bodyResult.reason === 'too_large' ? 'Solicitação muito grande.' : 'JSON inválido.' }, { status: bodyResult.reason === 'too_large' ? 413 : 400 });
+    const parsed = settingsSchema.safeParse(bodyResult.value);
     if (!parsed.success) return NextResponse.json({ error: 'Configurações inválidas.' }, { status: 400 });
     const body = parsed.data;
     const updateFields: Record<string, unknown> = {};
