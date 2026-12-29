@@ -45,7 +45,7 @@ async function askModel(model: string, credential: string, system: string, user:
       const retryValue = response.headers.get('retry-after') || '';
       const retrySeconds = Number(retryValue);
       const retryDate = Date.parse(retryValue);
-      const retryMessage = detail.match(/retry after\\s+(\\d+)s?/i);
+      const retryMessage = detail.match(/retry after\s+(\d+)s?/i);
       const seconds = Number.isFinite(retrySeconds) && retrySeconds > 0
         ? retrySeconds
         : Number.isFinite(retryDate) && retryDate > Date.now()
