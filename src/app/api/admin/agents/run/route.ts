@@ -88,13 +88,26 @@ export async function POST(req: Request) {
 
     if (!response.ok) {
       const upstream = await response.json().catch(() => ({}));
-      const detail = typeof upstream?.error?.message === 'string' ? upstream.error.message.slice(0, 300) : '';
-      throw new Error(response.status === 401 ? 'Credencial do AI Gateway inválida.' : response.status === 429 ? 'Limite do AI Gateway atingido. Tente novamente.' : 'AI Gateway indisponível. ' + detail);
+      const detail = typeof upstream?.error?.message === 'string' ? upstream.error.message.slice(0, 240) : '';
+      if ([429, 502, 503, 504].includes(response.status)) {
+        const retryValue = response.headers.get('retry-after') || '';
+        const retrySeconds = Number(retryValue);
+        const retryDate = Date.parse(retryValue);
+        const retryMessage = detail.match(/retry after\s+(\d+)s?/i);
+        const seconds = Number.isFinite(retrySeconds) && retrySeconds > 0 ? retrySeconds
+          : Number.isFinite(retryDate) && retryDate > Date.now() ? Math.ceil((retryDate - Date.now()) / 1000)
+          : retryMessage ? Number(retryMessage[1]) : response.status === 429 ? 20 : 15;
+        task.status = 'queued';
+        task.result = 'Aguardando recuperação do AI Gateway. A tarefa permanece na fila para nova tentativa.';
+        await task.save();
+        return NextResponse.json({ ok: false, retryable: true, retryAfterMs: Math.max(5000, Math.min(60000, seconds * 1000 + 1500)), message: 'AI Gateway temporariamente indisponível. A tarefa foi preservada na fila.' }, { status: response.status, headers: { 'Retry-After': String(seconds) } });
+      }
+      throw new Error(response.status === 401 ? 'Credencial do AI Gateway inválida.' : 'AI Gateway indisponível. ' + detail);
     }
 
     const completion = await response.json();
     const report = completion?.choices?.[0]?.message?.content;
-    if (typeof report !== 'string' || !report.trim()) throw new Error('O agente não retornou um relatório válido.');
+    if (typeof report !== 'string' || !report.trim()) throw new Error('O agente não retornou conteúdo de relatório.');
 
     task.status = 'completed';
     task.result = (integration.sources.length ? 'FONTES CONSULTADAS: ' + integration.sources.join(', ') + '\n\n' : '') + report.trim();
