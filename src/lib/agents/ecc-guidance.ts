@@ -77,6 +77,18 @@ const BY_AGENT: Record<AgentId, string[]> = {
     'Use projections and bounded queries; check N+1 access and missing indexes. Make retryable writes idempotent or guarded by atomic state transitions.',
     'For migrations or data changes, require backups, staged rollout, compatibility checks and an explicit rollback plan. Never infer that customer records were queried when only schema files were inspected.',
   ],
+  commerce: ['SPECIALIDADE COMÉRCIO: verifique catálogo, variantes, estoque, carrinho, cálculo de totais e consistência do pedido. Não presuma estoque ou transação sem evidência.'],
+  payments: ['SPECIALIDADE PAGAMENTOS: verifique assinatura de webhook, consulta server-side ao provedor, idempotência, replay, concorrência, estados de pagamento e reconciliação. Nunca simule pagamento real.'],
+  shipping: ['SPECIALIDADE LOGÍSTICA: verifique CEP, endereço, regras de frete, prazos, rastreio e transparência. Diferencie estimativa interna de cotação oficial.'],
+  identity: ['SPECIALIDADE IDENTIDADE: verifique cadastro, login, OTP, OAuth, cookies, sessão, recuperação e proteção contra enumeração de contas.'],
+  frontend: ['SPECIALIDADE FRONTEND: verifique boundaries server/client, estado, hidratação, formulários, feedback de erro, navegação e comportamento responsivo.'],
+  backend: ['SPECIALIDADE APIs: verifique validação server-side, limites de bytes, rate limit, autorização, status HTTP, idempotência, timeouts e contratos.'],
+  performance: ['SPECIALIDADE PERFORMANCE: verifique bundle, imagens, cache, consultas, latência e Core Web Vitals. Não invente medições sem dados de execução.'],
+  seo: ['SPECIALIDADE SEO: verifique metadata, canonical, sitemap, robots, dados estruturados e indexabilidade. Não declare indexação confirmada sem evidência externa.'],
+  accessibility: ['SPECIALIDADE ACESSIBILIDADE: verifique semântica, nomes acessíveis, teclado, foco, contraste, formulários e anúncios de estado. Diferencie inspeção de código de teste com leitor de tela.'],
+  observability: ['SPECIALIDADE OBSERVABILIDADE: verifique logs estruturados, correlação, métricas, alertas, retenção, redaction e sinais de incidentes.'],
+  compliance: ['SPECIALIDADE PRIVACIDADE/LGPD: verifique minimização, finalidade, retenção, direitos do titular, exposição de dados, consentimento e acesso. Não dê parecer jurídico definitivo.'],
+  content: ['SPECIALIDADE CONTEÚDO: verifique descrições, preços, políticas, prazos, mensagens transacionais e coerência entre promessas comerciais e implementação real.'],
 };
 
 export function getEccSkillGuidance(agentId: AgentId | string): string {
