@@ -59,9 +59,9 @@ export async function POST(req: Request) {
   }
 
   try {
-    const body = await readJsonBody(req, 12 * 1024);
-    if (!body.ok) return NextResponse.json({ error: body.reason === 'too_large' ? 'Solicitação muito grande.' : 'JSON inválido.' }, { status: body.reason === 'too_large' ? 413 : 400 });
-    const parsed = productInputSchema.safeParse(body.value);
+    const requestBody = await readJsonBody(req, 12 * 1024);
+    if (!requestBody.ok) return NextResponse.json({ error: requestBody.reason === 'too_large' ? 'Solicitação muito grande.' : 'JSON inválido.' }, { status: requestBody.reason === 'too_large' ? 413 : 400 });
+    const parsed = productInputSchema.safeParse(requestBody.value);
     if (!parsed.success) return NextResponse.json({ error: 'Dados inválidos para o produto.' }, { status: 400 });
     const body = parsed.data;
     const name = body.name.toUpperCase();
@@ -114,8 +114,8 @@ export async function PUT(req: Request) {
 
   try {
     const body = await readJsonBody(req, 12 * 1024);
-    if (!body.ok) return NextResponse.json({ error: body.reason === 'too_large' ? 'Solicitação muito grande.' : 'JSON inválido.' }, { status: body.reason === 'too_large' ? 413 : 400 });
-    const parsed = productEditSchema.safeParse(body.value);
+    if (!requestBody.ok) return NextResponse.json({ error: requestBody.reason === 'too_large' ? 'Solicitação muito grande.' : 'JSON inválido.' }, { status: requestBody.reason === 'too_large' ? 413 : 400 });
+    const parsed = productEditSchema.safeParse(requestBody.value);
     if (!parsed.success) return NextResponse.json({ error: 'Dados inválidos para edição.' }, { status: 400 });
     const body = parsed.data;
     const id = body.id;
