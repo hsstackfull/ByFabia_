@@ -113,7 +113,7 @@ export async function PUT(req: Request) {
   }
 
   try {
-    const body = await readJsonBody(req, 12 * 1024);
+    const requestBody = await readJsonBody(req, 12 * 1024);
     if (!requestBody.ok) return NextResponse.json({ error: requestBody.reason === 'too_large' ? 'Solicitação muito grande.' : 'JSON inválido.' }, { status: requestBody.reason === 'too_large' ? 413 : 400 });
     const parsed = productEditSchema.safeParse(requestBody.value);
     if (!parsed.success) return NextResponse.json({ error: 'Dados inválidos para edição.' }, { status: 400 });
