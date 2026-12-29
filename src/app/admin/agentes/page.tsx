@@ -160,6 +160,7 @@ export default function AgentCommandCenterPage() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          action: 'start',
           objective: 'Realize uma auditoria técnica abrangente da ByFabia. Investigue a especialidade de cada agente usando evidências reais do GitHub e da Vercel disponíveis no contexto. Priorize autenticação, autorização, pagamentos, webhooks, APIs, arquitetura, qualidade, interface e persistência. Não altere código, dados, pagamentos ou deployments.',
         }),
       });
