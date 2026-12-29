@@ -13,7 +13,7 @@ const AgentAuditLog = AgentAuditLogModel as unknown as Model<any>;
 const taskSchema = z.object({
   title: z.string().trim().min(3).max(140),
   description: z.string().trim().min(5).max(3000),
-  agentId: z.enum(['coordinator', 'github', 'vercel', 'design', 'engineering', 'security', 'qa', 'database']),
+  agentId: z.enum(['coordinator', 'github', 'vercel', 'design', 'engineering', 'security', 'qa', 'database', 'commerce', 'payments', 'shipping', 'identity', 'frontend', 'backend', 'performance', 'seo', 'accessibility', 'observability', 'compliance', 'content']),
   priority: z.enum(['low', 'normal', 'high', 'critical']).default('normal'),
   actionScope: z.enum(['analysis', 'read', 'code_change', 'data_change', 'deployment', 'payment']).default('analysis'),
 }).strict();
