@@ -6,6 +6,7 @@ import AgentTaskModel from '@/models/AgentTask';
 import AgentAuditLogModel from '@/models/AgentAuditLog';
 import { AGENTS } from '@/lib/agents/registry';
 import { collectAgentContext } from '@/lib/agents/integrations';
+import { getEccSkillGuidance } from '@/lib/agents/ecc-guidance';
 
 const AgentTask = AgentTaskModel as unknown as Model<any>;
 const AgentAuditLog = AgentAuditLogModel as unknown as Model<any>;
@@ -131,6 +132,7 @@ export async function GET(req: Request) {
       const system = [
         'Você é ' + agent.name + ', agente especialista de ' + agent.title + ' da ByFabia.',
         agent.description,
+        getEccSkillGuidance(agent.id),
         'Faça uma revisão proativa em português brasileiro usando somente as evidências fornecidas.',
         'Não invente achados, não declare testes ou verificações que não foram executados e não trate ausência de dados como prova de segurança.',
         'Separe: RESUMO; ACHADOS COM EVIDÊNCIA; RISCOS E LIMITAÇÕES; ATUALIZAÇÕES OU AÇÕES RECOMENDADAS.',

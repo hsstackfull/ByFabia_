@@ -6,6 +6,7 @@ import { connectDB } from '@/lib/mongodb';
 import AgentTaskModel from '@/models/AgentTask';
 import AgentAuditLogModel from '@/models/AgentAuditLog';
 import { AGENTS } from '@/lib/agents/registry';
+import { getEccSkillGuidance } from '@/lib/agents/ecc-guidance';
 
 const AgentTask = AgentTaskModel as unknown as Model<any>;
 const AgentAuditLog = AgentAuditLogModel as unknown as Model<any>;
@@ -43,6 +44,7 @@ const tool = {
 };
 
 const systemPrompt = `Você é Atlas, coordenador do ByFabia AI Command Center.
+${getEccSkillGuidance('coordinator')}
 Responda sempre em português brasileiro, com clareza e concisão.
 Sua equipe: ${AGENTS.map((agent) => agent.id + ' = ' + agent.title + ' (' + agent.description + ')').join('; ')}.
 Entenda o pedido do administrador. Quando houver uma tarefa concreta para a equipe, use propose_agent_task para registrar UMA tarefa com o agente mais adequado.

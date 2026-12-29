@@ -7,6 +7,7 @@ import AgentTaskModel from '@/models/AgentTask';
 import AgentAuditLogModel from '@/models/AgentAuditLog';
 import { getAgent } from '@/lib/agents/registry';
 import { collectAgentContext } from '@/lib/agents/integrations';
+import { getEccSkillGuidance } from '@/lib/agents/ecc-guidance';
 
 const AgentTask = AgentTaskModel as unknown as Model<any>;
 const AgentAuditLog = AgentAuditLogModel as unknown as Model<any>;
@@ -68,6 +69,7 @@ export async function POST(req: Request) {
             content: [
               'Você é ' + (agent?.name || 'um agente') + ', especialista em ' + (agent?.title || 'operações') + ' da ByFabia.',
               agent?.description || '',
+              getEccSkillGuidance(task.agentId),
               'Responda em português brasileiro com um relatório prático e estruturado.',
               'Você está em modo somente leitura/análise. Para Forge e Pulse, use exclusivamente o contexto de integração real fornecido abaixo. Para os demais agentes, não presuma acesso externo.',
               'Não afirme que consultou fontes que não aparecem no contexto. Para cada conclusão sobre código, cite o caminho exato e as linhas no formato arquivo:Lx-Ly, usando apenas números de linha presentes no contexto. Se o arquivo estiver ausente ou truncado, informe isso. Separe fatos confirmados, indícios, hipóteses e recomendações; indique confiança e impacto. Nunca exponha tokens, cabeçalhos de autenticação ou segredos.',
