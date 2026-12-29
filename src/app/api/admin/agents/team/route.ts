@@ -99,7 +99,7 @@ export async function POST(req: Request) {
   const parsedBody = await readJsonBody(req, 8 * 1024);
   if (!parsedBody.ok) return NextResponse.json({ error: parsedBody.reason === 'too_large' ? 'Solicitação muito grande.' : 'JSON inválido.' }, { status: parsedBody.reason === 'too_large' ? 413 : 400 });
   const body = parsedBody.value as Record<string, unknown>;
-  if (!body || typeof body !== 'object' || Array.isArray(body) || !['start', 'step'].includes(body.action)) {
+  if (!body || typeof body !== 'object' || Array.isArray(body) || typeof body.action !== 'string' || !['start', 'step'].includes(body.action)) {
     return NextResponse.json({ error: 'Ação inválida. Informe start ou step.' }, { status: 400 });
   }
   const action = body.action;
