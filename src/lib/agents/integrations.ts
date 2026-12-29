@@ -107,7 +107,7 @@ async function collectGitHub(agentId: string): Promise<{ text: string; ok: boole
     }
   }));
 
-  const ok = results.some((result) => !result.includes('não foi possível consultar'));
+  const ok = results.every((result) => !result.includes('não foi possível consultar'));
   return { text: ['Fonte consultada: GitHub REST API; repositório fixo ' + GITHUB_REPO + '.', ...results, 'Amostra limitada de arquivos-fonte (somente leitura):', ...codeSnapshots.filter(Boolean)].join('\n\n'), ok };
 }
 
@@ -132,7 +132,7 @@ async function collectVercel(): Promise<{ text: string; ok: boolean }> {
       return label + ': não foi possível consultar — ' + (error instanceof Error ? error.message : 'erro desconhecido') + '.';
     }
   }));
-  const ok = results.some((result) => !result.includes('não foi possível consultar'));
+  const ok = results.every((result) => !result.includes('não foi possível consultar'));
   return { text: ['Fonte consultada: Vercel REST API; projeto fixo ' + VERCEL_PROJECT_ID + '.', ...results].join('\n'), ok };
 }
 
