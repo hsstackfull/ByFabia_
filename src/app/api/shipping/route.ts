@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import type { Model } from 'mongoose';
 import { connectDB } from '@/lib/mongodb';
+import { readJsonBody } from '@/lib/request-body';
 import StoreSettingsModel from '@/models/StoreSettings';
 
 const StoreSettings = StoreSettingsModel as unknown as Model<any>;
@@ -14,7 +15,9 @@ const shippingSchema = z.object({
 
 export async function POST(req: Request) {
   try {
-    const parsed = shippingSchema.safeParse(await req.json().catch(() => null));
+    const body = await readJsonBody(req, 2 * 1024);
+    if (!body.ok) return NextResponse.json({ error: body.reason === 'too_large' ? 'Solicitação muito grande.' : 'JSON inválido.' }, { status: body.reason === 'too_large' ? 413 : 400 });
+    const parsed = shippingSchema.safeParse(body.value);
     if (!parsed.success) return NextResponse.json({ error: 'CEP ou valor do carrinho inválido.' }, { status: 400 });
     const { cep, subtotal, hasFreeShippingItem } = parsed.data;
     const cleanCep = cep.replace(/\D/g, '');
