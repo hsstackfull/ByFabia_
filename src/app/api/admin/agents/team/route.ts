@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import type { Model } from 'mongoose';
 import { getCurrentAdmin } from '@/lib/admin-auth';
+import { readJsonBody } from '@/lib/request-body';
 import { connectDB } from '@/lib/mongodb';
 import AgentTaskModel from '@/models/AgentTask';
 import AgentAuditLogModel from '@/models/AgentAuditLog';
@@ -95,7 +96,9 @@ async function writeResult(task: any, adminEmail: string, status: 'completed' | 
 export async function POST(req: Request) {
   const admin = await getCurrentAdmin();
   if (!admin) return NextResponse.json({ error: 'Acesso negado.' }, { status: 403 });
-  const body = await req.json().catch(() => null);
+  const parsedBody = await readJsonBody(req, 8 * 1024);
+  if (!parsedBody.ok) return NextResponse.json({ error: parsedBody.reason === 'too_large' ? 'Solicitação muito grande.' : 'JSON inválido.' }, { status: parsedBody.reason === 'too_large' ? 413 : 400 });
+  const body = parsedBody.value as Record<string, unknown>;
   if (!body || typeof body !== 'object' || Array.isArray(body) || !['start', 'step'].includes(body.action)) {
     return NextResponse.json({ error: 'Ação inválida. Informe start ou step.' }, { status: 400 });
   }
