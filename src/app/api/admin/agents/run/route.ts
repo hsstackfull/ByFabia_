@@ -128,6 +128,16 @@ export async function POST(req: Request) {
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Falha na execução do agente.';
     if (task) {
+      const errorName = error instanceof Error ? error.name : '';
+      if (errorName === 'AbortError' || errorName === 'TimeoutError' || /timeout|timed out|aborted/i.test(message)) {
+        try {
+          task.status = 'queued';
+          task.result = 'Execução preservada para retomada: a coleta de contexto ou a chamada do modelo excedeu o tempo disponível.';
+          await task.save();
+          await AgentAuditLog.create({ actorEmail: admin.email, action: 'task_started', taskId: task._id, agentId: task.agentId, details: 'Timeout transitório; tarefa devolvida à fila para nova tentativa.' });
+        } catch { /* Preserve the original timeout. */ }
+        return NextResponse.json({ ok: false, retryable: true, retryAfterMs: 8000, message: 'A execução excedeu o tempo disponível. A tarefa foi preservada na fila.' }, { status: 503, headers: { 'Retry-After': '8' } });
+      }
       try {
         task.status = 'failed';
         task.result = 'Execução não concluída: ' + message;
