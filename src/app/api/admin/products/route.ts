@@ -113,7 +113,9 @@ export async function PUT(req: Request) {
   }
 
   try {
-    const parsed = productEditSchema.safeParse(await req.json());
+    const body = await readJsonBody(req, 12 * 1024);
+    if (!body.ok) return NextResponse.json({ error: body.reason === 'too_large' ? 'Solicitação muito grande.' : 'JSON inválido.' }, { status: body.reason === 'too_large' ? 413 : 400 });
+    const parsed = productEditSchema.safeParse(body.value);
     if (!parsed.success) return NextResponse.json({ error: 'Dados inválidos para edição.' }, { status: 400 });
     const body = parsed.data;
     const id = body.id;
@@ -159,7 +161,9 @@ export async function PATCH(req: Request) {
   }
 
   try {
-    const parsed = productShippingSchema.safeParse(await req.json().catch(() => null));
+    const body = await readJsonBody(req, 2 * 1024);
+    if (!body.ok) return NextResponse.json({ error: body.reason === 'too_large' ? 'Solicitação muito grande.' : 'JSON inválido.' }, { status: body.reason === 'too_large' ? 413 : 400 });
+    const parsed = productShippingSchema.safeParse(body.value);
     if (!parsed.success) return NextResponse.json({ error: 'ID ou opção de frete inválida.' }, { status: 400 });
     const { id, freeShipping } = parsed.data;
 
