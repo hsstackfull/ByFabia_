@@ -1,9 +1,16 @@
 import { NextResponse } from 'next/server';
+import { z } from 'zod';
 import type { Model } from 'mongoose';
 import { connectDB } from '@/lib/mongodb';
 import StoreSettingsModel from '@/models/StoreSettings';
 
 const StoreSettings = StoreSettingsModel as unknown as Model<any>;
+
+const shippingSchema = z.object({
+  cep: z.string().regex(/^\\d{5}-?\\d{3}$/),
+  subtotal: z.number().finite().min(0).max(10000000),
+  hasFreeShippingItem: z.boolean().optional().default(false),
+}).strict();
 
 export async function POST(req: Request) {
   try {
