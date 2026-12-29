@@ -1,6 +1,8 @@
-export type JsonBodyResult<T = unknown> =
-  | { ok: true; value: T }
-  | { ok: false; reason: 'too_large' | 'invalid_json' };
+export type JsonBodyResult<T = unknown> = {
+  ok: boolean;
+  value?: T;
+  reason?: 'too_large' | 'invalid_json';
+};
 
 /**
  * Read JSON with an explicit byte ceiling. Content-Length is only an early
