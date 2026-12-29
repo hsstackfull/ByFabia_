@@ -167,6 +167,7 @@ export default function AgentCommandCenterPage() {
       if (!startResponse.ok || !started.groupId) throw new Error(started.error || 'Não foi possível iniciar a auditoria.');
 
       let finalData: any = null;
+      let transientRetries = 0;
       for (let step = 0; step < 9; step += 1) {
         setNotice('Equipe trabalhando: etapa ' + (step + 1) + ' de 8. Cada agente salva seu relatório separadamente.');
         const response = await fetch('/api/admin/agents/team', {
@@ -175,9 +176,11 @@ export default function AgentCommandCenterPage() {
           body: JSON.stringify({ action: 'step', groupId: started.groupId }),
         });
         const data = await response.json();
-        if (response.status === 429 && data.rateLimited) {
-          const waitMs = Math.max(5000, Math.min(60000, Number(data.retryAfterMs) || 20000));
-          setNotice('Limite temporário do modelo. Relatórios preservados; retomando automaticamente em ' + Math.ceil(waitMs / 1000) + ' segundos...');
+        if ([429, 502, 503, 504].includes(response.status) && data.retryable) {
+          transientRetries += 1;
+          if (transientRetries > 12) throw new Error('O AI Gateway continua indisponível após 12 tentativas. Os relatórios concluídos foram preservados; atualize a página para retomar.');
+          const waitMs = Math.max(5000, Math.min(60000, Number(data.retryAfterMs) || Math.min(45000, transientRetries * 10000)));
+          setNotice('AI Gateway temporariamente indisponível. Relatórios preservados; tentativa ' + transientRetries + '/12 em ' + Math.ceil(waitMs / 1000) + ' segundos...');
           await new Promise((resolve) => window.setTimeout(resolve, waitMs));
           step -= 1;
           continue;
