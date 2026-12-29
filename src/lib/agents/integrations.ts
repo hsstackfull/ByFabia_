@@ -149,7 +149,7 @@ export async function collectAgentContext(agentId: string): Promise<{ context: s
   const github = githubResult.text;
   const vercel = vercelResult.text;
   const roleNotes: Record<string, string> = {
-    coordinator: 'Consolide os achados da equipe e priorize riscos e decisões.',
+    coordinator: 'Auditor-chefe: revise os 19 relatórios, cobre evidências, identifique contradições e lacunas, reprove conclusões sem suporte e indique nominalmente quem deve corrigir o quê.',
     github: 'Especialidade: repositório, branches, commits, pull requests e histórico.',
     vercel: 'Especialidade: builds, ambientes e deployments.',
     design: 'Especialidade: consistência visual, responsividade e acessibilidade. O contexto atual pode não conter screenshots; não afirme inspeção visual sem evidência.',
@@ -157,6 +157,18 @@ export async function collectAgentContext(agentId: string): Promise<{ context: s
     security: 'Especialidade: autenticação, autorização, exposição de dados, pagamentos e superfície de ataque. Diferencie vulnerabilidade confirmada de hipótese.',
     qa: 'Especialidade: fluxos, regressões e critérios de teste. Não afirme que executou testes automatizados se não houver logs de execução.',
     database: 'Especialidade: MongoDB, modelos, integridade, consultas e disponibilidade. Não afirme acesso a dados de clientes.',
+    commerce: 'Especialidade: catálogo, variantes, carrinho, estoque, totais e ciclo de pedidos.',
+    payments: 'Especialidade: Mercado Pago, Pix, cartões, webhooks, assinatura, idempotência e reconciliação.',
+    shipping: 'Especialidade: CEP, endereço, frete, prazos, rastreio e logística.',
+    identity: 'Especialidade: cadastro, login, OAuth, OTP, sessões, cookies e recuperação de conta.',
+    frontend: 'Especialidade: React, Next.js, componentes, formulários, estado e navegação.',
+    backend: 'Especialidade: APIs, contratos HTTP, validação, rate limit, idempotência e falhas.',
+    performance: 'Especialidade: performance, bundle, imagens, cache, latência e Core Web Vitals; não invente medições.',
+    seo: 'Especialidade: SEO técnico, metadata, canonical, sitemap, robots e dados estruturados.',
+    accessibility: 'Especialidade: WCAG, semântica, teclado, foco, contraste e formulários acessíveis.',
+    observability: 'Especialidade: logs, métricas, alertas, correlação, retenção e resposta a incidentes.',
+    compliance: 'Especialidade: LGPD, minimização, finalidade, retenção, direitos do titular e privacidade.',
+    content: 'Especialidade: descrições, políticas, prazos, mensagens transacionais e transparência comercial.',
   };
   const sources: string[] = [];
   if (githubResult.ok) sources.push('GitHub REST API (somente leitura; consulta concluída)');
