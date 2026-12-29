@@ -220,7 +220,7 @@ export async function POST(req: Request) {
       );
       await writeResult(atlasTask, email, 'completed', 'AGENTES CONCLUÍDOS: ' + completed + '/' + SPECIALISTS.length + '\n\n' + report);
     } catch (error) {
-      if (error instanceof GatewayRateLimitError) {
+      if (error instanceof GatewayTemporaryError) {
         atlasTask.status = 'queued';
         await atlasTask.save();
         return NextResponse.json({ ok: false, groupId, retryable: true, retryAfterMs: error.retryAfterMs, message: 'O AI Gateway está temporariamente indisponível ou limitado. A consolidação do Atlas foi preservada para retomada automática.' }, { status: error.statusCode, headers: { 'Retry-After': String(Math.ceil(error.retryAfterMs / 1000)) } });
