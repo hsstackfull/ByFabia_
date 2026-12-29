@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import type { Model } from 'mongoose';
 import { getCurrentAdmin } from '@/lib/admin-auth';
+import { readJsonBody } from '@/lib/request-body';
 import { connectDB } from '@/lib/mongodb';
 import OrderModel from '@/models/Order';
 
@@ -21,7 +22,9 @@ export async function PATCH(req: Request) {
   }
 
   try {
-    const parsed = orderUpdateSchema.safeParse(await req.json());
+    const body = await readJsonBody(req, 4 * 1024);
+    if (!body.ok) return NextResponse.json({ error: body.reason === 'too_large' ? 'Solicitação muito grande.' : 'JSON inválido.' }, { status: body.reason === 'too_large' ? 413 : 400 });
+    const parsed = orderUpdateSchema.safeParse(body.value);
     if (!parsed.success) {
       return NextResponse.json({ error: 'Dados inválidos para atualização do pedido.' }, { status: 400 });
     }
