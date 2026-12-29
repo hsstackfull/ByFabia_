@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import type { Model } from 'mongoose';
 import { getCurrentAdmin } from '@/lib/admin-auth';
+import { readJsonBody } from '@/lib/request-body';
 import { connectDB } from '@/lib/mongodb';
 import AgentTaskModel from '@/models/AgentTask';
 import AgentAuditLogModel from '@/models/AgentAuditLog';
@@ -65,7 +66,9 @@ export async function POST(req: Request) {
   if (!admin) return NextResponse.json({ error: 'Acesso negado.' }, { status: 403 });
 
   try {
-    const parsed = taskSchema.safeParse(await req.json());
+    const body = await readJsonBody(req, 8 * 1024);
+    if (!body.ok) return NextResponse.json({ error: body.reason === 'too_large' ? 'Solicitação muito grande.' : 'JSON inválido.' }, { status: body.reason === 'too_large' ? 413 : 400 });
+    const parsed = taskSchema.safeParse(body.value);
     if (!parsed.success) return NextResponse.json({ error: 'Informe título, descrição, agente e prioridade válidos.' }, { status: 400 });
 
     const db = await connectDB();
