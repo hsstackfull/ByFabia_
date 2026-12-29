@@ -154,7 +154,7 @@ export default function AgentCommandCenterPage() {
     if (teamRunning) return;
     setTeamRunning(true);
     setError('');
-    setNotice('Preparando a auditoria e registrando as oito etapas...');
+    setNotice('Preparando a auditoria dos 20 agentes e registrando 19 especialidades mais a supervisão do Atlas...');
     try {
       const startResponse = await fetch('/api/admin/agents/team', {
         method: 'POST',
@@ -168,8 +168,8 @@ export default function AgentCommandCenterPage() {
 
       let finalData: any = null;
       let transientRetries = 0;
-      for (let step = 0; step < 9; step += 1) {
-        setNotice('Equipe trabalhando: etapa ' + (step + 1) + ' de 8. Cada agente salva seu relatório separadamente.');
+      for (let step = 0; step < 20; step += 1) {
+        setNotice('Equipe trabalhando: etapa ' + (step + 1) + ' de 20. Os 19 especialistas trabalham individualmente; Atlas revisa e cobra as entregas na etapa final.');
         const response = await fetch('/api/admin/agents/team', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -194,7 +194,7 @@ export default function AgentCommandCenterPage() {
       setActiveTab('work');
       const completed = Number(finalData.specialistsCompleted || 0);
       const failed = Number(finalData.specialistsFailed || 0);
-      setNotice('Auditoria finalizada: ' + completed + '/7 especialistas concluíram; ' + failed + ' falharam. Os relatórios foram salvos individualmente.');
+      setNotice('Auditoria finalizada: ' + completed + '/19 especialistas concluíram; ' + failed + ' falharam. Atlas supervisionou as evidências e registrou as pendências. Os relatórios foram salvos individualmente.');
       if (!finalData.ok) setError('A auditoria foi parcial. Consulte os relatórios e as limitações registradas pelo Atlas.');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Falha na auditoria coordenada.');
